@@ -92,6 +92,15 @@ free again right away. Use it like this:
   TightVNC on Windows, Screen Sharing on macOS). Nothing to install
   by hand. Add `--no-auto-setup` to `xlight start` if you would
   rather do that part yourself.
+- **Sound, too** — on every start `xlight` checks the audio stack
+  (PulseAudio + the `xlight_out` sink + the audio server/proxy, on
+  Linux) and installs + starts only what is missing, including the
+  token routing the gateway needs so audio reaches the audio proxy
+  instead of the VNC server. Add `--no-audio` to `xlight start` to
+  skip that part. (Audio auto-setup is Linux-only for now.)
+- **No browser yet?** — if no browser is installed, `xlight`
+  installs Google Chrome (Chromium as a fallback) and makes it the
+  default. A browser that is already there is left alone.
 
 Other commands you will use:
 
