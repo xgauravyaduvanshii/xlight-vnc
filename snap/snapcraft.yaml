@@ -1,6 +1,6 @@
 name: xlight-vnc
 base: core22 # the base snap is the execution environment for this snap
-version: git
+version: '1.0.0'
 summary: Open Source VNC client using HTML5 (WebSockets, Canvas)
 description: |
   Open Source VNC client using HTML5 (WebSockets, Canvas).
@@ -19,6 +19,8 @@ parts:
             utils/novnc_proxy: /
         stage:
             - xlight.html
+            - xlight_lite.html
+            - index.html
             - app
             - core/**/*.js
             - vendor/**/*.js
