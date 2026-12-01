@@ -4,9 +4,13 @@ tests/data_*.js
 utils/rebind.so
 utils/websockify
 /node_modules
+/host/node_modules
 /build
 /lib
 recordings
 *.swp
 *~
 xlight-vnc-*.tgz
+# tunl: the SDK writes a .env.local holding a real tunnel token — never commit it.
+.env.local
+host/.env.local

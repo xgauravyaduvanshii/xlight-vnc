@@ -118,3 +118,49 @@ first click. One automatic transport retry, then a surfaced error.
 - No lip-sync guarantee in v1 (plan §8): audio and RFB video have
   independent clocks. WS path stays at the live edge (resync if
   drift > 1 s).
+
+## Share over the internet with tunl (`tunl-server.mjs`)
+
+The sidebar **Share (tunl)** panel gives the VNC screen a public
+`https://....tunl.cloud` link. The browser cannot start a tunnel by
+itself, so a small companion service runs on the same host (plain
+Node, no framework) and the panel talks to it:
+
+| File | What it is | Port |
+|---|---|---|
+| `tunl-server.mjs` | tunl companion service (Node 20+) | 6081 |
+| `package.json` | Service deps: `@urmatetech/tunl-sdk` (+ CLI) | — |
+
+```sh
+cd host
+npm i                     # installs @urmatetech/tunl-sdk
+node tunl-server.mjs      # listens on 127.0.0.1:6081
+```
+
+Environment: `XLIGHT_TUNL_PORT` (default 6081), `XLIGHT_VNC_PORT`
+(the port to share, default 6080), `XLIGHT_TUNL_HOST` (default
+127.0.0.1 — set to 0.0.0.0 only if browsers on other machines must
+reach the service directly).
+
+Endpoints (all JSON, CORS open — the UI is served from the
+websockify origin on another port):
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/tunl/health` | `{ok:true}` |
+| `GET /api/tunl/status` | `{loggedIn, name, email, running, publicUrl, tunnelId}` |
+| `POST /api/tunl/login` | Starts a device-code login; returns `{verificationUri, verificationUriComplete, userCode}` (code grouped `XXXX-XXXX`) |
+| `GET /api/tunl/login/status` | `{pending, done, email, error}` while the user approves the code |
+| `POST /api/tunl/start` | Starts the tunnel for the VNC port; `401 {error:"login_required"}` when no login exists |
+| `POST /api/tunl/stop` | Stops the running tunnel |
+
+Login behaviour: if the host already has a tunl login saved
+(`~/.urmate-tunnel/config.json`, written by the tunl CLI), the
+service never asks again — status shows the account name and email
+directly. Otherwise the login endpoint mints a device code, polls
+in the background, and saves the token with the tunl CLI's own
+config handling when the user approves it at urmate.tech. Tokens
+are never returned by any endpoint and never logged. The SDK keeps
+its working files (including a `.env.local` it writes) under
+`~/.cache/xlight-tunl`, never in the repo; `.env.local` is
+git-ignored.

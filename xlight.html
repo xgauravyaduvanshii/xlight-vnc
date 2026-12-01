@@ -210,6 +210,50 @@
                 title="Audio volume">
             <span id="xlight_audio_status">off</span>
 
+            <!-- xLight share via tunl: public link for this screen.
+                 The panel is wired by app/xlight-tunl.js, which talks
+                 to the companion service in host/tunl-server.mjs. -->
+            <input type="image" alt="Share" src="app/images/connect.svg"
+                id="xlight_tunl_button" class="noVNC_button"
+                title="Share this screen over the internet (tunl)">
+            <div class="noVNC_crosscenter">
+            <div id="xlight_tunl" class="noVNC_panel">
+                <div class="noVNC_heading">
+                    <img alt="" src="app/images/connect.svg"> Share (tunl)
+                </div>
+                <p id="xlight_tunl_status" class="noVNC_subheading">Checking tunl…</p>
+                <p id="xlight_tunl_account" class="xlight-tunl-account" hidden></p>
+                <div id="xlight_tunl_login" hidden>
+                    <input type="button" id="xlight_tunl_login_btn" value="Log in with tunl">
+                    <p class="noVNC_subheading">
+                        One-time login: open the link below and enter the
+                        code. Your login is saved on this computer, so
+                        next time it just shows your name.
+                    </p>
+                    <div id="xlight_tunl_code_box" hidden>
+                        <div id="xlight_tunl_code" class="xlight-tunl-code"></div>
+                        <a id="xlight_tunl_auth_link" class="xlight-tunl-link"
+                           href="#" target="_blank" rel="noopener">Open tunl login page</a>
+                        <p class="noVNC_subheading">Waiting for approval…</p>
+                    </div>
+                </div>
+                <div id="xlight_tunl_share" hidden>
+                    <input type="button" id="xlight_tunl_start_btn" value="Start sharing">
+                    <input type="button" id="xlight_tunl_stop_btn" value="Stop sharing" hidden>
+                    <div id="xlight_tunl_url_box" hidden>
+                        <input id="xlight_tunl_url" type="text" readonly>
+                        <input type="button" id="xlight_tunl_copy_btn" value="Copy link">
+                    </div>
+                    <p class="noVNC_subheading">
+                        Anyone with the link can see this screen (and
+                        still needs the VNC password). Stop sharing to
+                        close the link.
+                    </p>
+                </div>
+                <p id="xlight_tunl_hint" class="noVNC_subheading" hidden></p>
+            </div>
+            </div>
+
             <!-- Toggle fullscreen -->
             <input type="image" alt="Full screen" src="app/images/fullscreen.svg"
                 id="noVNC_fullscreen_button" class="noVNC_button noVNC_hidden"
@@ -706,13 +750,14 @@
             // state), then slide the bar shut. sync() then shows
             // the small open pill via the html classes.
             var panelIds = ['noVNC_settings', 'noVNC_power',
-                'noVNC_clipboard', 'noVNC_modifiers'];
+                'noVNC_clipboard', 'noVNC_modifiers', 'xlight_tunl'];
             for (var i = 0; i < panelIds.length; i++) {
                 var panel = document.getElementById(panelIds[i]);
                 if (panel) panel.classList.remove('noVNC_open');
             }
             var buttonIds = ['noVNC_settings_button', 'noVNC_power_button',
-                'noVNC_clipboard_button', 'noVNC_toggle_extra_keys_button'];
+                'noVNC_clipboard_button', 'noVNC_toggle_extra_keys_button',
+                'xlight_tunl_button'];
             for (var j = 0; j < buttonIds.length; j++) {
                 var btn = document.getElementById(buttonIds[j]);
                 if (btn) btn.classList.remove('noVNC_selected');

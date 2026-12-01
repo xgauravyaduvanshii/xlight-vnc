@@ -7,6 +7,7 @@
 # downloads the test music track, and starts the whole stack:
 #   VNC :1 (5901) -> websockify 6080 (serves this repo's xLight client)
 #   audio-proxy 5711 + audio-server 5712 (Opus music from the null sink)
+#   tunl-server 6081 (optional, only if node is present — Share panel)
 #
 # Run:  bash codespace-setup.sh        (also runs automatically at
 #                                        Codespace creation via .devcontainer)
@@ -160,10 +161,29 @@ if ! ss -ltn 2>/dev/null | grep -q ":6080"; then
         0.0.0.0:6080 > "$RUN_DIR/websockify.log" 2>&1 &
     echo $! > "$RUN_DIR/websockify.pid"
 fi
+# ------------------------------------------------- tunl share service (optional)
+# The sidebar Share (tunl) panel talks to host/tunl-server.mjs on
+# port 6081. Only started when node is present; a missing node/npm
+# never breaks the rest of the setup.
+if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+    echo "--- installing + starting tunl share service (6081) ---"
+    (cd "$REPO_DIR/host" && npm install --no-audit --no-fund \
+        > "$RUN_DIR/tunl-install.log" 2>&1) || \
+        echo "WARNING: tunl deps failed to install — Share panel will show the service as unreachable."
+    if ! ss -ltn 2>/dev/null | grep -q ":6081"; then
+        cd "$REPO_DIR"
+        nohup node host/tunl-server.mjs \
+            > "$RUN_DIR/tunl-server.log" 2>&1 &
+        echo $! > "$RUN_DIR/tunl-server.pid"
+    fi
+else
+    echo "--- node not found: skipping tunl share service (Share panel will be unreachable) ---"
+fi
+
 sleep 2
 echo
 echo "--- status ---"
-ss -ltn 2>/dev/null | grep -E ':5901|:5711|:5712|:6080' || true
+ss -ltn 2>/dev/null | grep -E ':5901|:5711|:5712|:6080|:6081' || true
 curl -s -o /dev/null -w "xlight.html: %{http_code}\n" http://127.0.0.1:6080/xlight.html
 curl -s http://127.0.0.1:5712/ || true
 echo

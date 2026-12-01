@@ -578,6 +578,73 @@ select:focus-visible {
 }
 
 /* ----------------------------------------
+ * Share via tunl: account line, big login
+ * code, public-URL box (same glass + amber)
+ * ----------------------------------------
+ */
+
+#xlight_tunl {
+    width: 300px;
+    max-width: 86vw;
+}
+.xlight-tunl-account {
+    color: var(--xlight-text);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+#xlight_tunl input[type="button"] {
+    background: linear-gradient(135deg, var(--xlight-amber-light),
+                var(--xlight-amber) 55%, var(--xlight-amber-deep));
+    border: none;
+    border-radius: 999px;
+    color: #1A1200;
+    font-weight: 700;
+    padding: 8px 14px;
+    cursor: pointer;
+    margin: 2px 0;
+}
+#xlight_tunl input[type="button"]:hover {
+    filter: brightness(1.08);
+}
+#xlight_tunl input[type="button"]:focus-visible {
+    outline: 2px solid var(--xlight-amber-light);
+    outline-offset: 2px;
+}
+.xlight-tunl-code {
+    font: 700 30px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace;
+    letter-spacing: 0.14em;
+    text-align: center;
+    color: var(--xlight-amber-light);
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--xlight-border-strong);
+    border-radius: 10px;
+    padding: 10px 8px;
+    margin: 8px 0;
+}
+.xlight-tunl-link {
+    color: var(--xlight-amber-light);
+    overflow-wrap: anywhere;
+}
+#xlight_tunl_url_box {
+    display: flex;
+    gap: 6px;
+    margin: 8px 0 2px;
+}
+#xlight_tunl_url {
+    flex: 1;
+    min-width: 0;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--xlight-border-strong);
+    border-radius: 8px;
+    color: var(--xlight-text);
+    padding: 7px 8px;
+}
+#xlight_tunl_url_box input[type="button"] {
+    flex: none;
+    padding: 7px 10px;
+}
+
+/* ----------------------------------------
  * Narrow screens: keep it usable
  * ----------------------------------------
  */

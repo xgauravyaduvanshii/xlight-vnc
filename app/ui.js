@@ -18,6 +18,7 @@ import Keyboard from "../core/input/keyboard.js";
 import RFB from "../core/rfb.js";
 import WakeLockManager from './wakelock.js';
 import { XLightFeatures } from './xlight-features.js';
+import { XLightTunl } from './xlight-tunl.js';
 import * as WebUtil from "./webutil.js";
 import Audio from './audio.js';
 
@@ -138,6 +139,7 @@ const UI = {
         UI.addClipboardHandlers();
         UI.addSettingsHandlers();
         XLightFeatures.init(UI);
+        XLightTunl.init(UI);
         document.getElementById("noVNC_status")
             .addEventListener('click', UI.hideStatus);
 
