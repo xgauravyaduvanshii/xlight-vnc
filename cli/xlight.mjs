@@ -1,0 +1,1477 @@
+#!/usr/bin/env node
+/*
+ * xLight VNC — command line: `xlight`
+ *
+ * One command to run the whole thing. With no arguments it shows a
+ * numbered menu:
+ *
+ *   1. Start xLight VNC
+ *   2. Start xLight VNC with password
+ *   3. Start xLight VNC without password
+ *   4. Start xLight VNC with password + tunl
+ *   5. Start xLight VNC without password + tunl
+ *   6. Login tunl
+ *
+ * The same choices work without the menu, for example:
+ *
+ *   xlight start                    (option 1)
+ *   xlight start --password         (option 2)
+ *   xlight start --no-password      (option 3)
+ *   xlight start --password --tunl  (option 4)
+ *   xlight start --no-password --tunl (option 5)
+ *   xlight login-tunl               (option 6)
+ *   xlight stop     — stop the running stack
+ *   xlight status   — is it running, and where?
+ *   xlight autostart on|off|status
+ *
+ * Starting runs the stack IN THE BACKGROUND by default: the proxy
+ * (and the tunl service, when needed) keep running after this
+ * command returns, and start again on their own when the computer
+ * restarts (systemd user service on Linux). Use --foreground to keep
+ * everything in this terminal instead (handy for debugging).
+ *
+ * What runs where:
+ *   - The VNC server shares this computer's screen (TigerVNC on
+ *     Linux; TightVNC or similar on Windows — the CLI never pretends
+ *     to be the VNC server itself).
+ *   - The proxy (utils/novnc_proxy, websockify) serves the xLight
+ *     web page on port 6080 and connects browsers to the VNC server.
+ *   - The tunl service (host/tunl-server.mjs) gives the screen a
+ *     public https://....tunl.cloud link, only for options 4 and 5.
+ *
+ * Passwords and tokens are never printed, never logged, and never
+ * committed. The VNC password is the VNC server's password (set with
+ * vncpasswd on Linux); the tunl token lives in the tunl CLI's own
+ * config file (~/.urmate-tunnel/config.json).
+ *
+ * Copyright (C) 2026 The xLight authors
+ * Licensed under MPL 2.0 (see LICENSE.txt)
+ */
+
+import { spawn, execFile, execFileSync } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SCRIPT_PATH = fileURLToPath(import.meta.url);
+const PKG_DIR = path.resolve(path.dirname(SCRIPT_PATH), "..");
+const HOME = os.homedir();
+const IS_LINUX = process.platform === "linux";
+const IS_WINDOWS = process.platform === "win32";
+
+const CONFIG_DIR = path.join(HOME, ".config", "xlight");
+const CONFIG_FILE = path.join(CONFIG_DIR, "config.json");
+const CACHE_DIR = path.join(HOME, ".cache", "xlight");
+const LOG_DIR = path.join(CACHE_DIR, "logs");
+const PID_FILE = path.join(CACHE_DIR, "xlight.pid");
+const TUNL_CONFIG_DIR = path.join(HOME, ".urmate-tunnel");
+const TUNL_CONFIG_FILE = path.join(TUNL_CONFIG_DIR, "config.json");
+const TUNL_TOKENS_URL = "https://urmate.tech/dashboard/tunnel/settings/api-tokens";
+const SYSTEMD_UNIT = path.join(HOME, ".config", "systemd", "user", "xlight-vnc.service");
+
+const DEFAULT_PROXY_PORT = 6080;
+const DEFAULT_TUNL_PORT = parseInt(process.env.XLIGHT_TUNL_PORT || "6081", 10) || 6081;
+const DEFAULT_VNC_HOST = "127.0.0.1";
+const DEFAULT_VNC_PORT = 5901;
+
+const VERSION = "1.0.0";
+
+// Piping output to `head` closes the pipe early; do not crash on it.
+process.stdout.on("error", (e) => {
+    if (e && e.code === "EPIPE") { process.exit(0); }
+});
+
+// ---------------------------------------------------------------- helpers
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function out(line = "") { process.stdout.write(line + "\n"); }
+function err(line = "") { process.stderr.write(line + "\n"); }
+
+function isInteractive() {
+    return process.stdin.isTTY === true && process.stdout.isTTY === true;
+}
+
+function readJsonFile(file, fallback) {
+    try {
+        return JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch {
+        return fallback;
+    }
+}
+
+function writeJsonFile(file, obj, mode = 0o600) {
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(file, JSON.stringify(obj, null, 2) + "\n", { mode });
+    try { fs.chmodSync(file, mode); } catch { /* best effort */ }
+}
+
+function loadConfig() {
+    return readJsonFile(CONFIG_FILE, {});
+}
+
+function saveConfig(cfg) {
+    writeJsonFile(CONFIG_FILE, cfg, 0o600);
+}
+
+// One stdin consumer for the whole process. The menu, the yes/no
+// questions and the hidden password prompts all share it — a
+// readline interface per prompt would buffer ahead and throw the
+// rest away when closed, so a password typed after the menu choice
+// would never arrive. Lines are split here; raw mode (hidden input)
+// reads the same buffer char by char.
+const stdinState = {
+    buffer: "",
+    lineWaiters: [],
+    rawWaiters: [],
+    attached: false,
+    ended: false,
+};
+
+function stdinAttach() {
+    if (stdinState.attached) { return; }
+    stdinState.attached = true;
+    const stdin = process.stdin;
+    stdin.on("data", (chunk) => {
+        stdinState.buffer += chunk.toString("utf8");
+        drainStdin();
+    });
+    stdin.on("end", () => { stdinState.ended = true; drainStdin(); });
+    stdin.resume();
+}
+
+function drainStdin() {
+    // Raw-mode waiters get one char at a time.
+    while (stdinState.rawWaiters.length > 0 && stdinState.buffer.length > 0) {
+        const ch = stdinState.buffer[0];
+        stdinState.buffer = stdinState.buffer.slice(1);
+        stdinState.rawWaiters.shift()(ch);
+    }
+    // Line waiters get whole lines.
+    while (stdinState.lineWaiters.length > 0) {
+        const idx = stdinState.buffer.indexOf("\n");
+        if (idx === -1) { break; }
+        let line = stdinState.buffer.slice(0, idx);
+        stdinState.buffer = stdinState.buffer.slice(idx + 1);
+        if (line.endsWith("\r")) { line = line.slice(0, -1); }
+        stdinState.lineWaiters.shift()(line);
+    }
+    // EOF: wake everyone up with null.
+    if (stdinState.ended) {
+        while (stdinState.lineWaiters.length > 0) { stdinState.lineWaiters.shift()(null); }
+        while (stdinState.rawWaiters.length > 0) { stdinState.rawWaiters.shift()(null); }
+    }
+}
+
+// Next line of input, or null on EOF.
+function readLine() {
+    stdinAttach();
+    process.stdin.resume();
+    return new Promise((resolve) => {
+        stdinState.lineWaiters.push(resolve);
+        drainStdin();
+    });
+}
+
+// Next raw char (hidden input on a terminal), or null on EOF.
+function readRawChar() {
+    stdinAttach();
+    process.stdin.resume();
+    return new Promise((resolve) => {
+        stdinState.rawWaiters.push(resolve);
+        drainStdin();
+    });
+}
+
+// One line of input on a real terminal, read in raw mode so the
+// program controls the echo itself: with echo, the user sees what
+// they type (menu, yes/no); without echo, nothing shows (password).
+// Raw mode matters for type-ahead too — in cooked mode the terminal
+// echoes everything as it arrives, including a password pasted
+// before its prompt appears. With piped stdin there is no terminal,
+// so lines come from the shared reader instead.
+async function readLineRaw(echo) {
+    const stdin = process.stdin;
+    stdin.setRawMode(true);
+    stdin.resume();
+    let value = "";
+    try {
+        while (true) {
+            const ch = await readRawChar();
+            if (ch === null) { break; } // EOF
+            if (ch === "\r" || ch === "\n") { break; }
+            if (ch === "\u0003") { // Ctrl+C
+                process.stdout.write("\n");
+                process.exit(130);
+            }
+            if (ch === "\u007f" || ch === "\b") {
+                if (value.length > 0) {
+                    value = value.slice(0, -1);
+                    if (echo) { process.stdout.write("\b \b"); }
+                }
+                continue;
+            }
+            value += ch;
+            if (echo) { process.stdout.write(ch); }
+        }
+    } finally {
+        try { stdin.setRawMode(false); } catch { /* not a tty anymore */ }
+    }
+    process.stdout.write("\n");
+    return value;
+}
+
+// One-line question on stdin (shared reader, works after the menu
+// and with piped stdin too).
+async function askLine(question) {
+    process.stdout.write(question);
+    if (process.stdin.isTTY) { return readLineRaw(true); }
+    return (await readLine()) || "";
+}
+
+async function askYesNo(question, defaultYes = true) {
+    const hint = defaultYes ? "[Y/n]" : "[y/N]";
+    const answer = (await askLine(question + " " + hint + " ")).trim().toLowerCase();
+    if (answer === "") { return defaultYes; }
+    return answer === "y" || answer === "yes";
+}
+
+// Hidden input: no echo on a real terminal. With piped stdin there
+// is no terminal to hide from, so it falls back to a plain line read.
+async function promptHidden(question) {
+    process.stdout.write(question);
+    if (!process.stdin.isTTY) {
+        return (await readLine()) || "";
+    }
+    return readLineRaw(false);
+}
+
+function findBin(name) {
+    try {
+        const cmd = IS_WINDOWS ? "where" : "which";
+        const found = execFileSync(cmd, [name], { timeout: 10000, encoding: "utf8" });
+        return (found || "").trim().split(/\r?\n/)[0] || null;
+    } catch {
+        return null;
+    }
+}
+
+function execCapture(cmd, args, opts = {}) {
+    return new Promise((resolve) => {
+        execFile(cmd, args, { timeout: opts.timeout || 30000 }, (error, stdout, stderr) => {
+            resolve({ code: error ? (error.code ?? 1) : 0, stdout: stdout || "", stderr: stderr || "" });
+        });
+    });
+}
+
+function tcpConnect(host, port, timeoutMs = 2000) {
+    return new Promise((resolve) => {
+        const sock = net.connect(port, host);
+        const timer = setTimeout(() => { sock.destroy(); resolve(false); }, timeoutMs);
+        sock.once("connect", () => { clearTimeout(timer); sock.destroy(); resolve(true); });
+        sock.once("error", () => { clearTimeout(timer); resolve(false); });
+    });
+}
+
+function httpJson(url, { method = "GET", body = null, timeoutMs = 15000 } = {}) {
+    return new Promise((resolve, reject) => {
+        const lib = url.startsWith("https:") ? https : http;
+        const req = lib.request(url, {
+            method,
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            timeout: timeoutMs,
+        }, (res) => {
+            let data = "";
+            res.on("data", (chunk) => { data += chunk; });
+            res.on("end", () => {
+                let parsed = {};
+                try { parsed = data ? JSON.parse(data) : {}; } catch { /* non-JSON */ }
+                resolve({ status: res.statusCode || 0, body: parsed, text: data });
+            });
+        });
+        req.on("timeout", () => { req.destroy(new Error("timeout")); });
+        req.on("error", reject);
+        if (body !== null) { req.write(JSON.stringify(body)); }
+        req.end();
+    });
+}
+
+async function waitForHttp(url, timeoutMs = 20000, intervalMs = 500) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        try {
+            const res = await httpJson(url, { timeoutMs: 3000 });
+            if (res.status === 200) { return true; }
+        } catch { /* not up yet */ }
+        await sleep(intervalMs);
+    }
+    return false;
+}
+
+function isPidAlive(pid) {
+    if (!pid) { return false; }
+    try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+async function killPid(pid, waitMs = 3000) {
+    if (!pid || !isPidAlive(pid)) { return; }
+    try { process.kill(pid, "SIGTERM"); } catch { return; }
+    const deadline = Date.now() + waitMs;
+    while (Date.now() < deadline) {
+        if (!isPidAlive(pid)) { return; }
+        await sleep(200);
+    }
+    try { process.kill(pid, "SIGKILL"); } catch { /* gone */ }
+}
+
+function openBrowser(url) {
+    try {
+        const cmd = IS_WINDOWS ? "cmd" : IS_LINUX ? "xdg-open" : "open";
+        const args = IS_WINDOWS ? ["/c", "start", "", url] : [url];
+        const child = spawn(cmd, args, { stdio: "ignore", detached: true });
+        child.unref();
+    } catch { /* opening the browser is a nicety, not a failure */ }
+}
+
+// ---------------------------------------------------------------- VNC server
+
+// What security types does the VNC server offer? RFB 3.8: the server
+// sends its version, we echo it, then it sends a count + list.
+// Type 1 = None (no password), 2 = VNC auth. Returns the list, or
+// null when the server did not answer like a VNC server.
+function probeRfbSecurity(host, port, timeoutMs = 3000) {
+    return new Promise((resolve) => {
+        const sock = net.connect(port, host);
+        let buf = Buffer.alloc(0);
+        let stage = 0;
+        let version = "";
+        const timer = setTimeout(() => { sock.destroy(); resolve(null); }, timeoutMs);
+        const done = (result) => { clearTimeout(timer); sock.destroy(); resolve(result); };
+        sock.on("connect", () => { /* wait for the banner */ });
+        sock.on("data", (chunk) => {
+            buf = Buffer.concat([buf, chunk]);
+            if (stage === 0 && buf.length >= 12) {
+                version = buf.subarray(0, 12).toString("ascii");
+                if (!version.startsWith("RFB ")) { done(null); return; }
+                sock.write(version);
+                stage = 1;
+                buf = buf.subarray(12);
+            }
+            if (stage === 1) {
+                if (version === "RFB 003.003") {
+                    if (buf.length >= 4) { done([buf.readUInt32BE(0)]); }
+                    return;
+                }
+                if (buf.length >= 1) {
+                    const count = buf[0];
+                    if (buf.length >= 1 + count) {
+                        done([...buf.subarray(1, 1 + count)]);
+                    }
+                }
+            }
+        });
+        sock.on("error", () => done(null));
+    });
+}
+
+function vncDisplay(port) {
+    return Math.max(0, port - 5900);
+}
+
+// Set the VNC server password with vncpasswd (TigerVNC). Writes the
+// encrypted form to ~/.vnc/passwd (mode 600). Never prints the
+// password. Returns true when it worked.
+async function setVncPassword(password) {
+    const vncpasswd = findBin("vncpasswd");
+    if (!vncpasswd) { return false; }
+    const vncDir = path.join(HOME, ".vnc");
+    fs.mkdirSync(vncDir, { recursive: true, mode: 0o700 });
+    const passwdFile = path.join(vncDir, "passwd");
+    return new Promise((resolve) => {
+        const child = spawn(vncpasswd, ["-f"], { stdio: ["pipe", "pipe", "pipe"] });
+        let encrypted = Buffer.alloc(0);
+        child.stdout.on("data", (chunk) => { encrypted = Buffer.concat([encrypted, chunk]); });
+        child.on("error", () => resolve(false));
+        child.on("close", (code) => {
+            if (code !== 0 || encrypted.length === 0) { resolve(false); return; }
+            try {
+                fs.writeFileSync(passwdFile, encrypted, { mode: 0o600 });
+                fs.chmodSync(passwdFile, 0o600);
+                resolve(true);
+            } catch { resolve(false); }
+        });
+        child.stdin.end(password + "\n");
+    });
+}
+
+async function startVncServer(vncHost, vncPort, noPassword) {
+    const display = vncDisplay(vncPort);
+    const args = [
+        ":" + display,
+        "-localhost", vncHost === "127.0.0.1" ? "yes" : "no",
+        "-geometry", "1280x720",
+        "-depth", "16",
+    ];
+    if (noPassword) { args.push("-SecurityTypes", "None"); }
+    const res = await execCapture("vncserver", args, { timeout: 30000 });
+    if (res.code !== 0) {
+        err("Could not start the VNC server:");
+        err((res.stdout + res.stderr).trim());
+        return false;
+    }
+    return await waitForTcp(vncHost, vncPort, 15000);
+}
+
+async function waitForTcp(host, port, timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (await tcpConnect(host, port, 1000)) { return true; }
+        await sleep(500);
+    }
+    return false;
+}
+
+async function stopVncServer(vncPort) {
+    const display = vncDisplay(vncPort);
+    await execCapture("vncserver", ["-kill", ":" + display], { timeout: 15000 });
+    await sleep(1000);
+}
+
+// ---------------------------------------------------------------- tunl service
+
+function tunlBase() {
+    return "http://127.0.0.1:" + DEFAULT_TUNL_PORT;
+}
+
+// Start the tunl companion service (host/tunl-server.mjs) in the
+// background if it is not already answering. Returns { pid } when
+// this run started it, or { pid: null } when it was already running.
+async function ensureTunlService(background) {
+    const healthUrl = tunlBase() + "/api/tunl/health";
+    try {
+        const res = await httpJson(healthUrl, { timeoutMs: 2000 });
+        if (res.status === 200 && res.body && res.body.ok) {
+            return { pid: null };
+        }
+    } catch { /* not running yet */ }
+
+    const hostDir = path.join(PKG_DIR, "host");
+    const serverFile = path.join(hostDir, "tunl-server.mjs");
+    if (!fs.existsSync(serverFile)) {
+        err("The tunl helper is missing from this install (" + serverFile + ").");
+        return null;
+    }
+    // The SDK lives in host/node_modules. A global npm install does
+    // not carry it, so install it once on first use.
+    if (!fs.existsSync(path.join(hostDir, "node_modules", "@urmatetech", "tunl-sdk"))) {
+        out("Installing the tunl helper (first use only)...");
+        const npm = findBin("npm");
+        if (!npm) {
+            err("npm is not installed, so the tunl helper cannot be set up.");
+            err("Install Node.js 20+ and run: cd " + hostDir + " && npm i");
+            return null;
+        }
+        const res = await execCapture(npm, ["install", "--prefix", hostDir, "--no-audit", "--no-fund"], { timeout: 180000 });
+        if (res.code !== 0 || !fs.existsSync(path.join(hostDir, "node_modules", "@urmatetech", "tunl-sdk"))) {
+            err("Could not install the tunl helper. Try by hand:");
+            err("  cd " + hostDir + " && npm i");
+            return null;
+        }
+    }
+
+    const logFile = path.join(LOG_DIR, "tunl-service.log");
+    fs.mkdirSync(LOG_DIR, { recursive: true, mode: 0o700 });
+    const logFd = fs.openSync(logFile, "a");
+    const env = {
+        ...process.env,
+        XLIGHT_TUNL_PORT: String(DEFAULT_TUNL_PORT),
+        XLIGHT_VNC_PORT: String(globalThis.__xlightProxyPort || DEFAULT_PROXY_PORT),
+    };
+    const child = spawn(process.execPath, [serverFile], {
+        cwd: hostDir,
+        env,
+        detached: true,
+        stdio: ["ignore", logFd, logFd],
+    });
+    child.unref();
+    const up = await waitForHttp(healthUrl, 20000);
+    if (!up) {
+        err("The tunl helper did not start. See " + logFile);
+        return null;
+    }
+    return { pid: child.pid };
+}
+
+async function tunlStatus() {
+    try {
+        const res = await httpJson(tunlBase() + "/api/tunl/status", { timeoutMs: 5000 });
+        if (res.status === 200) { return res.body; }
+    } catch { /* service down */ }
+    return null;
+}
+
+// The two ways to log in to tunl, exactly as the user asked:
+// (a) device-code login, (b) paste a token from the dashboard.
+// Returns true when logged in afterwards.
+async function tunlLoginFlow() {
+    out("");
+    out("Login with tunl to use it. Two ways:");
+    out("  1. Device login — I show a code, you approve it in the browser");
+    out("  2. Paste a token — make one at " + TUNL_TOKENS_URL);
+    const choice = (await askLine("Choose 1 or 2: ")).trim();
+    if (choice === "1") {
+        let start;
+        try {
+            const res = await httpJson(tunlBase() + "/api/tunl/login", { method: "POST", timeoutMs: 15000 });
+            if (res.status !== 200) {
+                err("Could not start tunl login: " + (res.body.error || ("HTTP " + res.status)));
+                return false;
+            }
+            start = res.body;
+        } catch (e) {
+            err("Could not start tunl login: " + e.message);
+            return false;
+        }
+        out("");
+        out("  To log in, open this link and enter the code:");
+        out("");
+        out("      " + start.verificationUriComplete);
+        out("      Code: " + start.userCode);
+        out("");
+        out("Waiting for approval (up to 10 minutes, Ctrl+C to cancel)...");
+        const deadline = Date.now() + 10 * 60 * 1000;
+        while (Date.now() < deadline) {
+            await sleep(3000);
+            let st = null;
+            try {
+                const res = await httpJson(tunlBase() + "/api/tunl/login/status", { timeoutMs: 5000 });
+                st = res.body;
+            } catch { continue; }
+            if (!st) { continue; }
+            if (st.done) {
+                out("Logged in to tunl" + (st.email ? " as " + st.email : "") + ".");
+                return true;
+            }
+            if (!st.pending) {
+                err("tunl login did not complete" + (st.error ? " (" + st.error + ")" : "") + ".");
+                return false;
+            }
+        }
+        err("Login timed out. Run `xlight login-tunl` again.");
+        return false;
+    }
+    if (choice === "2") {
+        out("");
+        out("Make a token after logging in at:");
+        out("  " + TUNL_TOKENS_URL);
+        const token = (await promptHidden("Paste your tunl token: ")).trim();
+        if (!token) {
+            err("No token pasted.");
+            return false;
+        }
+        // Save it the way the tunl CLI does: ~/.urmate-tunnel/config.json,
+        // keeping apiBase/controlUrl when they are already there.
+        const existing = readJsonFile(TUNL_CONFIG_FILE, {});
+        writeJsonFile(TUNL_CONFIG_FILE, {
+            ...existing,
+            apiBase: existing.apiBase || "https://urmate.tech",
+            controlUrl: existing.controlUrl || "wss://edge.tunl.cloud/control",
+            token,
+        }, 0o600);
+        const status = await tunlStatus();
+        if (status && status.loggedIn) {
+            out("Logged in to tunl as " + (status.name || status.email) + ".");
+            return true;
+        }
+        err("That token did not work — check it at the dashboard and try again.");
+        return false;
+    }
+    out("Please choose 1 or 2.");
+    return tunlLoginFlow();
+}
+
+// Make sure tunl is logged in (service up + status + login when
+// needed). Returns true when logged in.
+async function ensureTunlLogin() {
+    const status = await tunlStatus();
+    if (status && status.loggedIn) {
+        out("Logged in to tunl as " + (status.name || status.email) + ".");
+        return true;
+    }
+    return tunlLoginFlow();
+}
+
+// ---------------------------------------------------------------- password
+
+// Get the VNC password for options 2 and 4: reuse the saved one when
+// there is one, otherwise prompt (hidden) and save it. Returns the
+// password, or null when the user gives up.
+async function ensureVncPassword(interactive) {
+    const cfg = loadConfig();
+    if (cfg.vncPassword) {
+        if (!interactive) { return cfg.vncPassword; }
+        const reuse = await askYesNo("Use the saved VNC password?", true);
+        if (reuse) { return cfg.vncPassword; }
+    }
+    for (let attempt = 1; attempt <= 3; attempt++) {
+        const first = await promptHidden("VNC password kya rakhna hai? (hidden, min 1 char): ");
+        if (!first) {
+            out("Password cannot be empty.");
+            continue;
+        }
+        const second = await promptHidden("Password dobara likho: ");
+        if (first !== second) {
+            out("Passwords do not match. Try again.");
+            continue;
+        }
+        const next = loadConfig();
+        next.vncPassword = first;
+        saveConfig(next);
+        return first;
+    }
+    err("Too many tries. No password set.");
+    return null;
+}
+
+// ---------------------------------------------------------------- start
+
+const MENU = [
+    "1. Start xLight VNC",
+    "2. Start xLight VNC with password",
+    "3. Start xLight VNC without password",
+    "4. Start xLight VNC with password + tunl",
+    "5. Start xLight VNC without password + tunl",
+    "6. Login tunl",
+];
+
+function modeFromFlags(flags) {
+    return {
+        password: !!flags.password,
+        noPassword: !!flags.noPassword,
+        tunl: !!flags.tunl,
+    };
+}
+
+function modeArgs(mode) {
+    const args = [];
+    if (mode.password) { args.push("--password"); }
+    if (mode.noPassword) { args.push("--no-password"); }
+    if (mode.tunl) { args.push("--tunl"); }
+    return args;
+}
+
+function modeLabel(mode) {
+    if (mode.password && mode.tunl) { return "Start xLight VNC with password + tunl"; }
+    if (mode.noPassword && mode.tunl) { return "Start xLight VNC without password + tunl"; }
+    if (mode.password) { return "Start xLight VNC with password"; }
+    if (mode.noPassword) { return "Start xLight VNC without password"; }
+    return "Start xLight VNC";
+}
+
+async function startProxy(vncHost, vncPort, proxyPort, bind, background) {
+    // Already serving? Reuse it instead of failing on a busy port.
+    try {
+        const res = await httpJson("http://127.0.0.1:" + proxyPort + "/xlight.html", { timeoutMs: 2000 });
+        if (res.status === 200 && res.text.includes("<title>xLight VNC</title>")) {
+            out("xLight VNC is already serving on port " + proxyPort + " — reusing it.");
+            return { pid: null, external: true };
+        }
+    } catch { /* nothing there yet */ }
+
+    const proxyScript = path.join(PKG_DIR, "utils", "novnc_proxy");
+    if (!fs.existsSync(proxyScript)) {
+        err("Cannot find utils/novnc_proxy in this install (" + PKG_DIR + ").");
+        return null;
+    }
+    if (!findBin("python3") && !findBin("python")) {
+        err("Python 3 is not installed. Install it, then run `xlight` again.");
+        return null;
+    }
+    try {
+        const res = await execCapture(IS_WINDOWS ? "python" : "python3", ["-c", "import websockify"], { timeout: 15000 });
+        if (res.code !== 0) {
+            err("websockify is not installed. Install it first:");
+            err("  pip install websockify");
+            return null;
+        }
+    } catch {
+        err("Could not check for websockify. Install it first:");
+        err("  pip install websockify");
+        return null;
+    }
+
+    const args = ["--vnc", vncHost + ":" + vncPort, "--listen", bind + ":" + proxyPort, "--web", PKG_DIR];
+    let child;
+    if (background) {
+        fs.mkdirSync(LOG_DIR, { recursive: true, mode: 0o700 });
+        const logFd = fs.openSync(path.join(LOG_DIR, "proxy.log"), "a");
+        if (IS_WINDOWS) {
+            child = spawn("python", ["-m", "websockify", "--web", PKG_DIR, bind + ":" + proxyPort, vncHost + ":" + vncPort], {
+                detached: true, stdio: ["ignore", logFd, logFd],
+            });
+        } else {
+            child = spawn(proxyScript, args, { detached: true, stdio: ["ignore", logFd, logFd] });
+        }
+        child.unref();
+    } else {
+        if (IS_WINDOWS) {
+            child = spawn("python", ["-m", "websockify", "--web", PKG_DIR, bind + ":" + proxyPort, vncHost + ":" + vncPort], {
+                stdio: "inherit",
+            });
+        } else {
+            child = spawn(proxyScript, args, { stdio: "inherit" });
+        }
+    }
+    child.on("error", () => { /* handled by the wait below */ });
+    const up = await waitForHttp("http://127.0.0.1:" + proxyPort + "/xlight.html", 20000);
+    if (!up) {
+        err("The xLight proxy did not start on port " + proxyPort + ".");
+        if (background) { err("See " + path.join(LOG_DIR, "proxy.log")); }
+        try { child.kill("SIGTERM"); } catch { /* already gone */ }
+        return null;
+    }
+    return { pid: child.pid, external: false, child };
+}
+
+async function startFlow(mode, opts) {
+    const interactive = isInteractive();
+    const vncHost = opts.vncHost;
+    const vncPort = opts.vncPort;
+    const proxyPort = opts.proxyPort;
+    const bind = opts.public ? "0.0.0.0" : "127.0.0.1";
+    const background = opts.background;
+    globalThis.__xlightProxyPort = proxyPort;
+
+    // Already running? Do not start a second stack.
+    const existing = readPidFile();
+    if (existing && existing.proxyPort === proxyPort) {
+        const alive = existing.proxyPid ? isPidAlive(existing.proxyPid) : false;
+        const serving = await waitForHttp("http://127.0.0.1:" + proxyPort + "/xlight.html", 2000);
+        if (alive || serving) {
+            out("xLight VNC is already running.");
+            printStatus(existing);
+            return 0;
+        }
+        // Stale pid file — fall through and start fresh.
+        try { fs.unlinkSync(PID_FILE); } catch { /* gone */ }
+    }
+
+    let vncPassword = null;
+    let passwordApplied = false;
+
+    // 1. Password first (options 2 and 4).
+    if (mode.password) {
+        vncPassword = await ensureVncPassword(interactive);
+        if (vncPassword === null) { return 1; }
+        if (findBin("vncpasswd")) {
+            passwordApplied = await setVncPassword(vncPassword);
+            if (!passwordApplied) {
+                err("Could not set the VNC password with vncpasswd. Continuing anyway —");
+                err("the browser will ask for the password the VNC server already has.");
+            }
+        } else {
+            out("Note: set this same password in your VNC server as well");
+            out("(for example TightVNC settings on Windows) — xLight VNC");
+            out("itself does not store the screen password, the server does.");
+        }
+    }
+
+    // 2. tunl login (options 4 and 5) — before the VNC stack starts.
+    let tunlServicePid = null;
+    let tunlServiceExternal = false;
+    if (mode.tunl) {
+        const svc = await ensureTunlService(background);
+        if (!svc) { return 1; }
+        tunlServicePid = svc.pid;
+        tunlServiceExternal = svc.pid === null;
+        const ok = await ensureTunlLogin();
+        if (!ok) { return 1; }
+    }
+
+    // 3. VNC server: check, start when missing, restart when the
+    //    password was just changed under a running server.
+    const vncUp = await tcpConnect(vncHost, vncPort, 2000);
+    if (!vncUp) {
+        if (mode.noPassword) {
+            if (!IS_LINUX || !findBin("vncserver")) {
+                err("No VNC server is running on " + vncHost + ":" + vncPort + ".");
+                err("Start one first (on Windows: TightVNC), then run `xlight` again.");
+                return 1;
+            }
+            out("No VNC server found — starting one without a password...");
+            if (!(await startVncServer(vncHost, vncPort, true))) { return 1; }
+        } else if (mode.password || fs.existsSync(path.join(HOME, ".vnc", "passwd"))) {
+            if (!IS_LINUX || !findBin("vncserver")) {
+                err("No VNC server is running on " + vncHost + ":" + vncPort + ".");
+                err("Start one first (on Windows: TightVNC), then run `xlight` again.");
+                return 1;
+            }
+            out("No VNC server found — starting one...");
+            if (!(await startVncServer(vncHost, vncPort, false))) { return 1; }
+        } else {
+            // Plain start (option 1) with no password set anywhere yet.
+            if (!IS_LINUX || !findBin("vncserver")) {
+                err("No VNC server is running on " + vncHost + ":" + vncPort + ".");
+                err("Start one first (on Windows: TightVNC), then run `xlight` again.");
+                return 1;
+            }
+            if (interactive) {
+                const setOne = await askYesNo("No VNC password is set yet. Set one now?", true);
+                if (setOne) {
+                    vncPassword = await ensureVncPassword(true);
+                    if (vncPassword === null) { return 1; }
+                    if (findBin("vncpasswd")) { await setVncPassword(vncPassword); }
+                    mode.password = true;
+                } else {
+                    out("Starting the VNC server without a password — anyone on");
+                    out("this computer can connect. Use option 2 to add one later.");
+                }
+            }
+            out("No VNC server found — starting one...");
+            if (!(await startVncServer(vncHost, vncPort, !mode.password))) { return 1; }
+        }
+    } else {
+        if (mode.noPassword) {
+            // The server must really not ask for a password — check what
+            // it offers instead of pretending.
+            const types = await probeRfbSecurity(vncHost, vncPort);
+            if (types !== null && !types.includes(1)) {
+                err("The VNC server on " + vncHost + ":" + vncPort + " still asks for");
+                err("a password. Start it without password auth first, or use");
+                err("option 1 / 2 / 4 instead. Not starting without a password.");
+                return 1;
+            }
+            if (types === null) {
+                out("Warning: could not check whether the VNC server asks for a");
+                out("password — continuing, the browser will ask if it does.");
+            }
+        }
+        if (mode.password && passwordApplied) {
+            // The password was just changed under a running server:
+            // TigerVNC only reads ~/.vnc/passwd at startup.
+            out("Restarting the VNC server so the new password applies...");
+            await stopVncServer(vncPort);
+            if (!(await startVncServer(vncHost, vncPort, false))) { return 1; }
+        }
+    }
+
+    if (mode.noPassword && !opts.public) {
+        out("Warning: no-password mode — the proxy listens on 127.0.0.1 only,");
+        out("so only this computer can connect. Never share it like this.");
+    }
+
+    // 4. Proxy.
+    const proxy = await startProxy(vncHost, vncPort, proxyPort, bind, background);
+    if (!proxy) { return 1; }
+    const localUrl = "http://" + (bind === "0.0.0.0" ? "localhost" : bind) + ":" + proxyPort + "/xlight.html";
+
+    // 5. Tunnel (options 4 and 5) — the login is already done.
+    //    Wait until the tunnel is really registered at the edge
+    //    before printing the public URL (it 404s for the first few
+    //    seconds otherwise).
+    let publicUrl = null;
+    let tunnelId = null;
+    let tunnelReady = false;
+    if (mode.tunl) {
+        const started = await startTunnelWithRetry();
+        if (!started) { return 1; }
+        publicUrl = started.publicUrl;
+        tunnelId = started.tunnelId;
+        tunnelReady = await waitForTunnelReady(publicUrl);
+    }
+
+    // 6. Record everything, enable autostart, print, and go.
+    const state = {
+        version: 1,
+        mode: modeLabel(mode),
+        modeArgs: modeArgs(mode),
+        vncTarget: vncHost + ":" + vncPort,
+        proxyPid: proxy.pid,
+        proxyExternal: proxy.external,
+        proxyPort,
+        localUrl,
+        tunlServicePid,
+        tunlServiceExternal,
+        tunlRunning: !!publicUrl,
+        publicUrl,
+        tunnelId,
+        startedAt: new Date().toISOString(),
+    };
+    writePidFile(state);
+    const cfg = loadConfig();
+    cfg.lastMode = state.mode;
+    cfg.lastModeArgs = state.modeArgs;
+    cfg.lastProxyPort = proxyPort;
+    cfg.lastVncTarget = state.vncTarget;
+    saveConfig(cfg);
+    const autostart = await enableAutostart(state);
+
+    if (!opts.noBrowser) { openBrowser(localUrl); }
+
+    out("");
+    out("Successfully done!");
+    out("Local URL:   " + localUrl);
+    if (publicUrl) {
+        if (tunnelReady) {
+            out("Public URL:  " + publicUrl);
+        } else {
+            out("Public URL:  " + publicUrl + " (still starting — give it a few");
+            out("             seconds, then run `xlight --url` to see it live.)");
+        }
+    }
+    if (background) {
+        out("  Stop it with:  xlight stop");
+        out("  Check it with: xlight status");
+    } else {
+        out("  Press Ctrl+C to stop it.");
+    }
+    if (autostart.enabled) {
+        out("  It will also start again on its own when this computer restarts");
+        out("  (autostart is on — `xlight autostart off` to turn it off).");
+    } else {
+        out("  Autostart was not enabled (see above) — run `xlight autostart on`");
+        out("  to try again, or start it by hand after a restart.");
+    }
+
+    if (!background) {
+        // Foreground: stay until Ctrl+C / the proxy dies.
+        let shuttingDown = false;
+        const shutdown = async (signal) => {
+            if (shuttingDown) { return; }
+            shuttingDown = true;
+            out("");
+            out("Stopping xLight VNC (" + signal + ")...");
+            await stopStack(state, true);
+            process.exit(0);
+        };
+        process.on("SIGINT", () => shutdown("SIGINT"));
+        process.on("SIGTERM", () => shutdown("SIGTERM"));
+        if (proxy.child) {
+            proxy.child.on("exit", async (code) => {
+                if (shuttingDown) { return; }
+                err("The xLight proxy stopped unexpectedly (exit " + code + ").");
+                await stopStack(state, true);
+                process.exit(1);
+            });
+        }
+        await new Promise(() => { /* run until a signal arrives */ });
+    }
+    return 0;
+}
+
+async function startTunnelWithRetry() {
+    try {
+        const res = await httpJson(tunlBase() + "/api/tunl/start", { method: "POST", timeoutMs: 30000 });
+        if (res.status === 200 && res.body && res.body.publicUrl) {
+            return res.body;
+        }
+        if (res.status === 401) {
+            out("tunl login expired — logging in again...");
+            if (!(await ensureTunlLogin())) { return null; }
+            const retry = await httpJson(tunlBase() + "/api/tunl/start", { method: "POST", timeoutMs: 30000 });
+            if (retry.status === 200 && retry.body && retry.body.publicUrl) { return retry.body; }
+        }
+        err("Could not start the tunl tunnel: " + (res.body.error || ("HTTP " + res.status)));
+        return null;
+    } catch (e) {
+        err("Could not start the tunl tunnel: " + e.message);
+        return null;
+    }
+}
+
+// Wait until the public link really answers: the tunl service
+// reports the tunnel as running as soon as it is created, but the
+// edge takes a few seconds to register it, and the link 404s until
+// then. Polls the service status first, then the public URL itself.
+async function waitForTunnelReady(publicUrl, timeoutMs = 30000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        try {
+            const st = await tunlStatus();
+            if (st && st.running && st.publicUrl) {
+                const res = await httpJson(publicUrl + "/", { timeoutMs: 5000 });
+                if (res.status === 200) { return true; }
+            }
+        } catch { /* not ready yet */ }
+        await sleep(1000);
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------- url
+
+// Show the active tunl URL (for when the user forgot it).
+async function urlCommand() {
+    const state = readPidFile();
+    let publicUrl = (state && state.publicUrl) || null;
+    let localUrl = (state && state.localUrl) || null;
+    // Ask the live service too — it knows even when the pid file is
+    // stale or the tunnel was started from the browser panel.
+    const svc = await ensureTunlService(true);
+    if (svc) {
+        const st = await tunlStatus();
+        if (st && st.running && st.publicUrl) { publicUrl = st.publicUrl; }
+        if (!localUrl) {
+            localUrl = "http://localhost:" + (state && state.proxyPort ? state.proxyPort : DEFAULT_PROXY_PORT);
+        }
+    }
+    if (publicUrl) {
+        out("Public URL: " + publicUrl);
+        out("Local URL:  " + (localUrl || ("http://localhost:" + DEFAULT_PROXY_PORT)));
+        return 0;
+    }
+    out("No active tunl tunnel.");
+    out("Start one with `xlight` (option 4 or 5) or `xlight start --tunl`.");
+    return 1;
+}
+
+// ---------------------------------------------------------------- pid file
+
+function readPidFile() {
+    return readJsonFile(PID_FILE, null);
+}
+
+function writePidFile(state) {
+    fs.mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(PID_FILE, JSON.stringify(state, null, 2) + "\n");
+}
+
+function printStatus(state) {
+    out("  Mode:       " + (state.mode || "?"));
+    out("  Local URL:  " + (state.localUrl || ("http://127.0.0.1:" + state.proxyPort)));
+    out("  VNC server: " + (state.vncTarget || "?"));
+    if (state.publicUrl) { out("  Public URL: " + state.publicUrl); }
+    out("  Started:    " + (state.startedAt || "?"));
+}
+
+// Stop the recorded stack: tunnel first, then the tunl service (only
+// when this CLI started it), then the proxy (only when this CLI
+// started it). Returns true when something was stopped.
+async function stopStack(state, removePid) {
+    let stopped = false;
+    if (state.tunlRunning) {
+        try {
+            await httpJson(tunlBase() + "/api/tunl/stop", { method: "POST", timeoutMs: 5000 });
+            out("Tunnel stopped.");
+        } catch { /* service already gone */ }
+        stopped = true;
+    }
+    if (state.tunlServicePid && isPidAlive(state.tunlServicePid)) {
+        await killPid(state.tunlServicePid);
+        out("tunl helper stopped.");
+        stopped = true;
+    } else if (state.tunlServicePid) {
+        stopped = true; // it was ours, already gone
+    }
+    if (state.proxyPid && isPidAlive(state.proxyPid)) {
+        await killPid(state.proxyPid);
+        out("xLight proxy stopped.");
+        stopped = true;
+    } else if (state.proxyPid) {
+        stopped = true;
+    }
+    if (state.proxyExternal) {
+        out("Note: the proxy on port " + state.proxyPort + " was already running");
+        out("before xlight started it, so it was left running.");
+    }
+    if (removePid) {
+        try { fs.unlinkSync(PID_FILE); } catch { /* gone */ }
+    }
+    return stopped;
+}
+
+async function stopCommand() {
+    const state = readPidFile();
+    if (!state) {
+        out("xLight VNC is not running.");
+        return 0;
+    }
+    const alive = (state.proxyPid && isPidAlive(state.proxyPid)) ||
+        (await tcpConnect("127.0.0.1", state.proxyPort || DEFAULT_PROXY_PORT, 1000));
+    if (!alive && !state.tunlRunning) {
+        out("xLight VNC is not running (removing the old pid file).");
+        try { fs.unlinkSync(PID_FILE); } catch { /* gone */ }
+        return 0;
+    }
+    await stopStack(state, true);
+    const cfg = loadConfig();
+    if (cfg.autostart && cfg.autostart.enabled) {
+        out("Autostart is still on — xLight VNC will start again when this");
+        out("computer restarts. Run `xlight autostart off` to turn it off.");
+    }
+    out("xLight VNC stopped.");
+    return 0;
+}
+
+async function statusCommand() {
+    const state = readPidFile();
+    if (!state) {
+        out("xLight VNC is not running.");
+        return 0;
+    }
+    const serving = await waitForHttp("http://127.0.0.1:" + (state.proxyPort || DEFAULT_PROXY_PORT) + "/xlight.html", 2000);
+    const alive = state.proxyPid ? isPidAlive(state.proxyPid) : serving;
+    if (!alive && !serving) {
+        out("xLight VNC is not running (the pid file is stale).");
+        return 0;
+    }
+    out("xLight VNC is running.");
+    printStatus(state);
+    const tunl = await tunlStatus();
+    if (tunl && tunl.running) {
+        out("  Tunnel:     " + (tunl.publicUrl || "running"));
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------- autostart
+
+function autostartExec(state) {
+    const args = ["start", ...(state.modeArgs || [])];
+    if (state.proxyPort && state.proxyPort !== DEFAULT_PROXY_PORT) {
+        args.push("--port", String(state.proxyPort));
+    }
+    if (state.vncTarget && state.vncTarget !== DEFAULT_VNC_HOST + ":" + DEFAULT_VNC_PORT) {
+        args.push("--vnc", state.vncTarget);
+    }
+    args.push("--background", "--no-browser");
+    return process.execPath + " " + SCRIPT_PATH + " " + args.join(" ");
+}
+
+function systemdAvailable() {
+    try {
+        const res = execFileSync("systemctl", ["--user", "show", "--property=Version"], { timeout: 10000, encoding: "utf8" });
+        return !!res;
+    } catch {
+        return false;
+    }
+}
+
+function enableAutostart(state) {
+    const cfg = loadConfig();
+    const exec = autostartExec(state);
+    cfg.autostart = cfg.autostart || {};
+    cfg.autostart.exec = exec;
+    cfg.autostart.mode = state.mode;
+    if (!IS_LINUX) {
+        // Windows: best-effort scheduled task at logon.
+        if (IS_WINDOWS) {
+            return new Promise((resolve) => {
+                execFile("schtasks", ["/create", "/tn", "xLight VNC", "/tr", exec, "/sc", "onstart", "/f"],
+                    (error) => {
+                        if (error) {
+                            out("Could not create the Windows autostart task automatically.");
+                            out("To add it by hand, run in an admin terminal:");
+                            out('  schtasks /create /tn "xLight VNC" /tr "' + exec + '" /sc onstart');
+                            cfg.autostart.enabled = false;
+                            cfg.autostart.method = "schtasks-failed";
+                            saveConfig(cfg);
+                            resolve({ enabled: false, method: "schtasks-failed" });
+                            return;
+                        }
+                        out("Autostart is on (Windows scheduled task \"xLight VNC\").");
+                        cfg.autostart.enabled = true;
+                        cfg.autostart.method = "schtasks";
+                        saveConfig(cfg);
+                        resolve({ enabled: true, method: "schtasks" });
+                    });
+            });
+        }
+        out("Autostart: this system is not Linux or Windows — no automatic");
+        out("autostart was set up. Run this at login by hand:");
+        out("  " + exec);
+        cfg.autostart.enabled = false;
+        cfg.autostart.method = "manual";
+        saveConfig(cfg);
+        return Promise.resolve({ enabled: false, method: "manual" });
+    }
+    if (!systemdAvailable()) {
+        const user = (() => { try { return os.userInfo().username; } catch { return "root"; } })();
+        out("Autostart: no systemd user service is available on this system,");
+        out("so it was not enabled. Add this line to your crontab instead");
+        out("(`crontab -e`):");
+        out("  @reboot " + exec + " >> " + path.join(LOG_DIR, "autostart.log") + " 2>&1");
+        out("Also run `loginctl enable-linger " + user + "` so");
+        out("user services keep running after you log out.");
+        cfg.autostart.enabled = false;
+        cfg.autostart.method = "cron";
+        cfg.autostart.cronLine = "@reboot " + exec;
+        saveConfig(cfg);
+        return Promise.resolve({ enabled: false, method: "cron" });
+    }
+    return new Promise((resolve) => {
+        try {
+            fs.mkdirSync(path.dirname(SYSTEMD_UNIT), { recursive: true, mode: 0o700 });
+            const unit = [
+                "[Unit]",
+                "Description=xLight VNC (" + state.mode + ")",
+                "After=network-online.target",
+                "Wants=network-online.target",
+                "",
+                "[Service]",
+                "Type=simple",
+                "ExecStart=" + exec,
+                "Restart=on-failure",
+                "RestartSec=5",
+                "",
+                "[Install]",
+                "WantedBy=default.target",
+                "",
+            ].join("\n");
+            fs.writeFileSync(SYSTEMD_UNIT, unit);
+        } catch (e) {
+            out("Autostart could not be set up: " + e.message);
+            cfg.autostart.enabled = false;
+            cfg.autostart.method = "error";
+            saveConfig(cfg);
+            resolve({ enabled: false, method: "error" });
+            return;
+        }
+        execFile("systemctl", ["--user", "daemon-reload"], () => {
+            execFile("systemctl", ["--user", "enable", "xlight-vnc.service"], (error) => {
+                if (error) {
+                    out("Autostart: the service file is written, but enabling it failed.");
+                    out("Try by hand: systemctl --user enable xlight-vnc.service");
+                    cfg.autostart.enabled = false;
+                    cfg.autostart.method = "systemd-failed";
+                    saveConfig(cfg);
+                    resolve({ enabled: false, method: "systemd-failed" });
+                    return;
+                }
+                out("Autostart is on (systemd user service xlight-vnc).");
+                cfg.autostart.enabled = true;
+                cfg.autostart.method = "systemd";
+                saveConfig(cfg);
+                resolve({ enabled: true, method: "systemd" });
+            });
+        });
+    });
+}
+
+async function autostartCommand(action) {
+    const cfg = loadConfig();
+    if (action === "status") {
+        let enabled = false;
+        let method = (cfg.autostart && cfg.autostart.method) || "none";
+        if (IS_LINUX && fs.existsSync(SYSTEMD_UNIT)) {
+            try {
+                const res = await execCapture("systemctl", ["--user", "is-enabled", "xlight-vnc.service"], { timeout: 10000 });
+                enabled = res.stdout.trim() === "enabled";
+            } catch { enabled = false; }
+        } else if (cfg.autostart && cfg.autostart.enabled) {
+            enabled = true;
+        }
+        out("Autostart: " + (enabled ? "on" : "off") + (method !== "none" ? " (" + method + ")" : ""));
+        if (cfg.autostart && cfg.autostart.mode) {
+            out("Mode: " + cfg.autostart.mode);
+        }
+        if (cfg.autostart && cfg.autostart.exec) {
+            out("Runs: " + cfg.autostart.exec);
+        }
+        return 0;
+    }
+    if (action === "off") {
+        if (IS_LINUX && fs.existsSync(SYSTEMD_UNIT)) {
+            await execCapture("systemctl", ["--user", "disable", "xlight-vnc.service"], { timeout: 15000 });
+            try { fs.unlinkSync(SYSTEMD_UNIT); } catch { /* gone */ }
+            await execCapture("systemctl", ["--user", "daemon-reload"], { timeout: 15000 });
+        }
+        if (IS_WINDOWS) {
+            await execCapture("schtasks", ["/delete", "/tn", "xLight VNC", "/f"], { timeout: 15000 });
+        }
+        cfg.autostart = { enabled: false, method: "none" };
+        saveConfig(cfg);
+        out("Autostart is off — xLight VNC will not start on its own anymore.");
+        return 0;
+    }
+    if (action === "on") {
+        if (!cfg.lastModeArgs) {
+            err("Start xLight VNC once first (for example: `xlight`), then run");
+            err("`xlight autostart on` to enable starting it at login.");
+            return 1;
+        }
+        const state = {
+            mode: cfg.lastMode || "Start xLight VNC",
+            modeArgs: cfg.lastModeArgs,
+            proxyPort: cfg.lastProxyPort || DEFAULT_PROXY_PORT,
+            vncTarget: cfg.lastVncTarget || (DEFAULT_VNC_HOST + ":" + DEFAULT_VNC_PORT),
+        };
+        await enableAutostart(state);
+        return 0;
+    }
+    err("Usage: xlight autostart on|off|status");
+    return 1;
+}
+
+// ---------------------------------------------------------------- menu
+
+function printMenu() {
+    out("");
+    out("xLight VNC — what do you want to do?");
+    out("");
+    for (const line of MENU) { out("  " + line); }
+    out("");
+}
+
+async function runMenu(opts) {
+    while (true) {
+        printMenu();
+        const answer = await askLine("Choose an option (1-6): ");
+        if (answer === null) { return 0; } // stdin closed
+        const n = parseInt((answer || "").trim(), 10);
+        if (n >= 1 && n <= 6) {
+            if (n === 6) {
+                return loginTunlCommand(opts);
+            }
+            const mode = {
+                1: { password: false, noPassword: false, tunl: false },
+                2: { password: true, noPassword: false, tunl: false },
+                3: { password: false, noPassword: true, tunl: false },
+                4: { password: true, noPassword: false, tunl: true },
+                5: { password: false, noPassword: true, tunl: true },
+            }[n];
+            return startFlow(mode, opts);
+        }
+        out("Please choose 1-6.");
+    }
+}
+
+async function loginTunlCommand(opts) {
+    const svc = await ensureTunlService(true);
+    if (!svc) { return 1; }
+    const status = await tunlStatus();
+    if (status && status.loggedIn) {
+        out("Already logged in to tunl as " + (status.name || status.email) +
+            (status.email && status.name ? " (" + status.email + ")" : "") + ".");
+        return 0;
+    }
+    const ok = await tunlLoginFlow();
+    return ok ? 0 : 1;
+}
+
+// ---------------------------------------------------------------- args
+
+function printHelp() {
+    out("xLight VNC " + VERSION + " — see and control a computer from your browser");
+    out("");
+    out("Menu (run `xlight` with no arguments):");
+    out("  1. Start xLight VNC");
+    out("  2. Start xLight VNC with password");
+    out("  3. Start xLight VNC without password");
+    out("  4. Start xLight VNC with password + tunl");
+    out("  5. Start xLight VNC without password + tunl");
+    out("  6. Login tunl");
+    out("");
+    out("Commands (the same choices without the menu):");
+    out("  xlight                         Show the menu and pick 1-6");
+    out("  xlight start [--password|--no-password] [--tunl] [--port N]");
+    out("                                 [--vnc host:port] [--foreground|--background]");
+    out("                                 [--no-browser] — start xLight VNC");
+    out("  xlight stop                    Stop the running xLight VNC");
+    out("  xlight status                  Show whether it is running, and the URLs");
+    out("  xlight url | xlight --url      Show the active tunl URL (if any)");
+    out("  xlight login-tunl              Log in to tunl (menu option 6)");
+    out("  xlight autostart on|off|status Start it again when the computer restarts");
+    out("  xlight --help                  This help");
+    out("  xlight --version               Show the version");
+    out("");
+    out("The VNC password belongs to the VNC server, not to xLight VNC.");
+    out("Without a password anyone who can reach the page can control");
+    out("the screen — use it only on your own computer.");
+}
+
+function parseArgs(argv) {
+    const opts = {
+        command: null,
+        commandArg: null,
+        password: false,
+        noPassword: false,
+        tunl: false,
+        proxyPort: DEFAULT_PROXY_PORT,
+        vncHost: DEFAULT_VNC_HOST,
+        vncPort: DEFAULT_VNC_PORT,
+        noBrowser: false,
+        public: false,
+        background: true,
+        foreground: false,
+    };
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i];
+        if (a === "start" || a === "stop" || a === "status" || a === "login-tunl" ||
+            a === "url" || a === "autostart" || a === "help") {
+            if (!opts.command) { opts.command = a; continue; }
+        }
+        if (a === "--help" || a === "-h") { opts.command = "help"; continue; }
+        if (a === "--version" || a === "-V") { opts.command = "version"; continue; }
+        if (a === "--url") { opts.command = "url"; continue; }
+        if (a === "--password") { opts.password = true; continue; }
+        if (a === "--no-password") { opts.noPassword = true; continue; }
+        if (a === "--tunl") { opts.tunl = true; continue; }
+        if (a === "--no-browser") { opts.noBrowser = true; continue; }
+        if (a === "--public") { opts.public = true; continue; }
+        if (a === "--foreground") { opts.foreground = true; opts.background = false; continue; }
+        if (a === "--background") { opts.background = true; opts.foreground = false; continue; }
+        if (a === "--port") {
+            opts.proxyPort = parseInt(argv[++i] || "", 10) || DEFAULT_PROXY_PORT;
+            continue;
+        }
+        if (a === "--vnc") {
+            const v = argv[++i] || "";
+            const m = v.match(/^(?:([^:]+):)?(\d+)$/);
+            if (m) {
+                opts.vncHost = m[1] || DEFAULT_VNC_HOST;
+                opts.vncPort = parseInt(m[2], 10);
+            }
+            continue;
+        }
+        if (a === "on" || a === "off" || a === "status") {
+            if (opts.command === "autostart" && !opts.commandArg) { opts.commandArg = a; continue; }
+        }
+        err("Unknown option: " + a);
+        err("Run `xlight --help` to see the options.");
+        process.exit(2);
+    }
+    if (opts.password && opts.noPassword) {
+        err("Pick either --password or --no-password, not both.");
+        process.exit(2);
+    }
+    return opts;
+}
+
+// ---------------------------------------------------------------- main
+
+async function main() {
+    const opts = parseArgs(process.argv.slice(2));
+    // Tunl service shares the proxy port; the service reads it from env.
+    globalThis.__xlightProxyPort = opts.proxyPort;
+
+    if (opts.command === "help") {
+        printHelp();
+        return 0;
+    }
+    if (opts.command === "version") {
+        out("xlight-vnc " + VERSION);
+        return 0;
+    }
+    if (opts.command === "stop") { return stopCommand(); }
+    if (opts.command === "status") { return statusCommand(); }
+    if (opts.command === "url") { return urlCommand(); }
+    if (opts.command === "login-tunl") { return loginTunlCommand(opts); }
+    if (opts.command === "autostart") { return autostartCommand(opts.commandArg || "status"); }
+    if (opts.command === "start") {
+        return startFlow(modeFromFlags(opts), opts);
+    }
+    // No command: the menu.
+    return runMenu(opts);
+}
+
+main().then((code) => {
+    process.exitCode = code || 0;
+}).catch((e) => {
+    err("xlight failed: " + (e && e.message ? e.message : e));
+    process.exitCode = 1;
+});

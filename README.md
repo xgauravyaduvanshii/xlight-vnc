@@ -38,6 +38,71 @@ You can also run it as a background service — see
 [Installation from snap package](#installation-from-snap-package)
 below.
 
+### Run it with one command — the `xlight` CLI
+
+If you have Node.js 20 or newer, this is the easiest way on any
+computer (Linux, Windows, or Mac). Install it once:
+
+`npm i -g xlight-vnc`
+
+Then just run:
+
+`xlight`
+
+It asks what to do, with numbers:
+
+```
+1. Start xLight VNC
+2. Start xLight VNC with password
+3. Start xLight VNC without password
+4. Start xLight VNC with password + tunl
+5. Start xLight VNC without password + tunl
+6. Login tunl
+```
+
+Type the number and press Enter. It starts in the background and
+prints the link (usually `http://localhost:6080`) — the terminal is
+free again right away. Use it like this:
+
+- **Option 1** — just start, and enter the VNC password in the
+  browser when asked.
+- **Options 2 and 4** — it asks for a VNC password first (typed
+  hidden, nobody can see it) and saves it on this computer, so it
+  only asks once. The password belongs to the VNC server, not to
+  xLight VNC — on Linux it is set with `vncpasswd`; on Windows set
+  the same password in your VNC server (for example TightVNC).
+- **Options 3 and 5** — no password at all. Only for your own
+  computer: anyone who can open the page can control the screen,
+  so the page listens on 127.0.0.1 only. If the VNC server still
+  asks for a password, `xlight` says so plainly and does not start.
+- **Options 4 and 5** — also share the screen over the internet
+  with a public link like `https://something.tunl.cloud`. If this
+  computer is already logged in to tunl, it shows your name and
+  email and goes straight ahead. If not, it offers two ways:
+  (a) device login — it shows a big code and a link, you approve
+  the code in the browser; (b) paste a token — make one at
+  <https://urmate.tech/dashboard/tunnel/settings/api-tokens>
+  after logging in, and paste it when asked. Either way the login
+  is saved, so next time there is no login step.
+- **Option 6** — only log in to tunl, without starting anything.
+  If you are already logged in it just shows your name and email.
+
+Other commands you will use:
+
+- `xlight stop` — stop the running xLight VNC.
+- `xlight status` — is it running, and what are the links?
+- `xlight --url` (or `xlight url`) — show the public tunl link again,
+  for when you forgot it. If no tunnel is running it says so plainly.
+- `xlight autostart on` / `xlight autostart off` / `xlight autostart status`
+  — start it again on its own when the computer restarts (on Linux
+  this is a systemd user service; `xlight stop` leaves autostart
+  on, only `autostart off` turns it off).
+- `xlight start --password --tunl` — the same choices without the
+  menu (`xlight start`, `xlight start --password`,
+  `xlight start --no-password`, `xlight start --password --tunl`,
+  `xlight start --no-password --tunl`, `xlight login-tunl`).
+  Add `--foreground` to keep it in the terminal for debugging.
+
 ### Windows — step by step
 
 xLight VNC itself is just a web page, so on Windows you need two

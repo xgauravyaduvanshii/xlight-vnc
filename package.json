@@ -3,14 +3,30 @@
   "version": "1.0.0",
   "description": "xLight VNC — an HTML5 VNC client",
   "type": "module",
+  "bin": {
+    "xlight": "cli/xlight.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "files": [
+    "cli",
+    "host",
+    "utils",
+    "app",
     "core",
     "vendor",
+    "docs",
+    "po",
+    "xlight.html",
+    "xlight_lite.html",
+    "index.html",
     "AUTHORS",
-    "VERSION",
-    "docs/API.md",
-    "docs/LIBRARY.md",
-    "docs/LICENSE*"
+    "LICENSE.txt",
+    "defaults.json",
+    "mandatory.json",
+    "codespace-setup.sh",
+    "README-XLIGHT.md"
   ],
   "exports": "./core/rfb.js",
   "scripts": {
