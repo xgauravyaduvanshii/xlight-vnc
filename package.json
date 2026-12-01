@@ -1,6 +1,6 @@
 {
   "name": "xlight-vnc",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "xLight VNC — an HTML5 VNC client",
   "type": "module",
   "bin": {
@@ -73,7 +73,7 @@
     "sinon-chai": "latest"
   },
   "dependencies": {
-    "@urmatetech/tunl-cli": "^0.1.1",
+    "@urmatetech/tunl-cli": "^0.1.2",
     "@urmatetech/tunl-sdk": "^0.1.0"
   },
   "keywords": [

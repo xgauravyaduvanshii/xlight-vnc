@@ -86,6 +86,11 @@ const SYSTEMD_UNIT = path.join(HOME, ".config", "systemd", "user", "xlight-vnc.s
 
 const DEFAULT_PROXY_PORT = 6080;
 const DEFAULT_TUNL_PORT = parseInt(process.env.XLIGHT_TUNL_PORT || "6081", 10) || 6081;
+// Oldest tunl-cli that forwards websockets. The edge relays a VNC
+// connection as ws.open frames, and tunl-cli only learned to answer
+// them in 0.1.2 — an older helper silently drops them, so a Connect
+// through tunl hangs until the edge's 60s timeout fires.
+const TUNL_MIN_CLI_VERSION = "0.1.2";
 const DEFAULT_VNC_HOST = "127.0.0.1";
 const DEFAULT_VNC_PORT = 5901;
 
@@ -1244,6 +1249,11 @@ async function probeTokenRouting(proxyPort, timeoutMs = 8000) {
 // plus transient children. Killing only the first pid leaves the
 // port open, so return every pid on the line.
 async function findListenerPids(port) {
+    if (IS_MAC) {
+        const res = await execCapture("lsof", ["-tiTCP:" + port, "-sTCP:LISTEN"], { timeout: 10000 });
+        if (res.code !== 0) { return []; }
+        return res.stdout.split("\n").map(s => parseInt(s.trim(), 10)).filter(n => Number.isFinite(n));
+    }
     if (!IS_LINUX) { return []; }
     const res = await execCapture("ss", ["-ltnp"], { timeout: 10000 });
     if (res.code !== 0) { return []; }
@@ -1438,28 +1448,106 @@ function tunlBase() {
     return "http://127.0.0.1:" + DEFAULT_TUNL_PORT;
 }
 
+// Compare dotted versions numerically, segment by segment:
+// cmpVersion("0.1.2", "0.1.10") is negative, "0.1.2" vs "0.1.2" is 0.
+function cmpVersion(a, b) {
+    const pa = String(a || "").split(".").map(s => parseInt(s, 10) || 0);
+    const pb = String(b || "").split(".").map(s => parseInt(s, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        const d = (pa[i] || 0) - (pb[i] || 0);
+        if (d !== 0) { return d; }
+    }
+    return 0;
+}
+
+// The tunl-cli version nested under host/node_modules — the copy the
+// tunl service actually loads (via the SDK), not the global one.
+// "" when it is missing or unreadable.
+function nestedTunlCliVersion(hostDir) {
+    try {
+        const pkg = JSON.parse(fs.readFileSync(path.join(hostDir, "node_modules", "@urmatetech", "tunl-cli", "package.json"), "utf8"));
+        return typeof pkg.version === "string" ? pkg.version : "";
+    } catch { return ""; }
+}
+
+// The tunl-cli version the RUNNING tunl service reports for itself
+// (via /api/tunl/status). "" when the service predates the version
+// field, or the status call fails — both mean "stale".
+async function runningTunlCliVersion() {
+    try {
+        const res = await httpJson(tunlBase() + "/api/tunl/status", { timeoutMs: 5000 });
+        if (res.status === 200 && res.body && typeof res.body.tunlCliVersion === "string") {
+            return res.body.tunlCliVersion;
+        }
+    } catch { /* service down, or too old to answer */ }
+    return "";
+}
+
+// Stop the tunl service listening on the tunl port, if any. Returns
+// true when nothing is listening there afterwards.
+async function stopTunlServiceListeners() {
+    const pids = await findListenerPids(DEFAULT_TUNL_PORT);
+    for (const pid of pids) {
+        await killPid(pid, 5000);
+    }
+    // A fork child can hold the listen socket for a moment after
+    // the listener dies; give the port a short time to close.
+    let stillOpen = await tcpConnect("127.0.0.1", DEFAULT_TUNL_PORT, 1000);
+    for (let i = 0; i < 6 && stillOpen; i++) {
+        await sleep(500);
+        stillOpen = await tcpConnect("127.0.0.1", DEFAULT_TUNL_PORT, 1000);
+    }
+    return !stillOpen;
+}
+
 // Start the tunl companion service (host/tunl-server.mjs) in the
 // background if it is not already answering. Returns { pid } when
 // this run started it, or { pid: null } when it was already running.
+// A running service is reused only when the tunl helper it runs is
+// new enough to forward websockets (tunl-cli 0.1.2+); an older one
+// is stopped and replaced, never reused blindly.
 async function ensureTunlService(background) {
     const healthUrl = tunlBase() + "/api/tunl/health";
+    const hostDir = path.join(PKG_DIR, "host");
+    const serverFile = path.join(hostDir, "tunl-server.mjs");
     try {
         const res = await httpJson(healthUrl, { timeoutMs: 2000 });
         if (res.status === 200 && res.body && res.body.ok) {
-            return { pid: null };
+            // A service is already answering. Reuse it only when the
+            // helper it runs can forward websockets — an older one
+            // silently drops the edge's ws.open frames, so a Connect
+            // through tunl hangs until the edge's 60s timeout fires.
+            const running = await runningTunlCliVersion();
+            if (running && cmpVersion(running, TUNL_MIN_CLI_VERSION) >= 0) {
+                return { pid: null };
+            }
+            out("The running tunl helper is outdated" +
+                (running ? " (tunl-cli " + running + ")" : "") +
+                " — restarting it with the new one...");
+            if (!(await stopTunlServiceListeners())) {
+                err("Could not stop the old tunl helper on port " + DEFAULT_TUNL_PORT + ".");
+                err("Stop it by hand, then run `xlight` again.");
+                return null;
+            }
+            // Fall through: install check below, then start fresh.
         }
     } catch { /* not running yet */ }
 
-    const hostDir = path.join(PKG_DIR, "host");
-    const serverFile = path.join(hostDir, "tunl-server.mjs");
     if (!fs.existsSync(serverFile)) {
         err("The tunl helper is missing from this install (" + serverFile + ").");
         return null;
     }
     // The SDK lives in host/node_modules. A global npm install does
-    // not carry it, so install it once on first use.
-    if (!fs.existsSync(path.join(hostDir, "node_modules", "@urmatetech", "tunl-sdk"))) {
-        out("Installing the tunl helper (first use only)...");
+    // not carry it, so install it once on first use — and reinstall
+    // whenever the nested tunl-cli is older than the version that
+    // forwards websockets. Existence alone is not enough: a stale
+    // nested copy is exactly what hung tunl Connects.
+    const nestedVersion = nestedTunlCliVersion(hostDir);
+    if (!fs.existsSync(path.join(hostDir, "node_modules", "@urmatetech", "tunl-sdk")) ||
+        !nestedVersion || cmpVersion(nestedVersion, TUNL_MIN_CLI_VERSION) < 0) {
+        out("Installing the tunl helper" +
+            (nestedVersion ? " (upgrading tunl-cli " + nestedVersion + " to " + TUNL_MIN_CLI_VERSION + " or newer)" : " (first use only)") +
+            "...");
         const npm = findBin("npm");
         if (!npm) {
             err("npm is not installed, so the tunl helper cannot be set up.");
@@ -1467,7 +1555,9 @@ async function ensureTunlService(background) {
             return null;
         }
         const res = await execCapture(npm, ["install", "--prefix", hostDir, "--no-audit", "--no-fund"], { timeout: 180000 });
-        if (res.code !== 0 || !fs.existsSync(path.join(hostDir, "node_modules", "@urmatetech", "tunl-sdk"))) {
+        const after = nestedTunlCliVersion(hostDir);
+        if (res.code !== 0 || !fs.existsSync(path.join(hostDir, "node_modules", "@urmatetech", "tunl-sdk")) ||
+            !after || cmpVersion(after, TUNL_MIN_CLI_VERSION) < 0) {
             err("Could not install the tunl helper. Try by hand:");
             err("  cd " + hostDir + " && npm i");
             return null;

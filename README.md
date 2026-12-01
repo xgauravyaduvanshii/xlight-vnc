@@ -88,7 +88,10 @@ free again right away. Use it like this:
 - **Options 4 and 5** — also share the screen over the internet
   with a public link like `https://something.tunl.cloud`. If this
   computer is already logged in to tunl, it shows your name and
-  email and goes straight ahead. If not, it offers two ways:
+  email and goes straight ahead. If an older tunl helper is already
+  running on this computer, `xlight` upgrades it automatically —
+  tunl-cli 0.1.2 or newer is needed for the tunnel to carry the
+  VNC connection. If not, it offers two ways:
   (a) device login — it shows a big code and a link, you approve
   the code in the browser; (b) paste a token — make one at
   <https://urmate.tech/dashboard/tunnel/settings/api-tokens>

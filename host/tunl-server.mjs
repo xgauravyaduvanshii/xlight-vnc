@@ -53,6 +53,16 @@ let tunnel = null; // { publicUrl, tunnelId, stop }
 let login = null;  // { pending, done, email, error, userCode,
                    //   verificationUri, verificationUriComplete, deviceCode }
 
+// The tunl-cli version this service runs. The CLI reads it from
+// /api/tunl/status to decide whether a running service is safe to
+// reuse — 0.1.2+ is needed for the tunnel to carry websockets.
+let tunlCliVersion = "";
+try {
+    tunlCliVersion = JSON.parse(
+        fs.readFileSync(new URL("./node_modules/@urmatetech/tunl-cli/package.json", import.meta.url), "utf8")
+    ).version || "";
+} catch { /* helper not installed yet — the CLI installs it first */ }
+
 function log(line) {
     console.log("[tunl] " + line);
 }
@@ -193,7 +203,7 @@ async function handleRequest(req, res) {
 
     if (pathname === "/api/tunl/status" && req.method === "GET") {
         const account = await accountStatus();
-        sendJson(res, 200, { ...account, ...tunnelStatus() });
+        sendJson(res, 200, { ...account, ...tunnelStatus(), tunlCliVersion });
         return;
     }
 
