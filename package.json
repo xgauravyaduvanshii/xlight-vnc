@@ -1,6 +1,6 @@
 {
   "name": "xlight-vnc",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "xLight VNC — an HTML5 VNC client",
   "type": "module",
   "bin": {
@@ -30,7 +30,7 @@
   ],
   "exports": "./core/rfb.js",
   "scripts": {
-    "lint": "eslint app core po/po2js po/xgettext-html tests utils",
+    "lint": "eslint app core po/po2js po/xgettext-html tests utils cli",
     "test": "karma start karma.conf.cjs"
   },
   "repository": {
@@ -72,7 +72,10 @@
     "sinon": "latest",
     "sinon-chai": "latest"
   },
-  "dependencies": {},
+  "dependencies": {
+    "@urmatetech/tunl-cli": "^0.1.1",
+    "@urmatetech/tunl-sdk": "^0.1.0"
+  },
   "keywords": [
     "vnc",
     "rfb",

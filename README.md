@@ -86,6 +86,12 @@ free again right away. Use it like this:
   is saved, so next time there is no login step.
 - **Option 6** — only log in to tunl, without starting anything.
   If you are already logged in it just shows your name and email.
+- **No VNC server yet?** — `xlight` sets one up by itself: it checks
+  the system first (Windows, macOS, Linux, or a GitHub Codespace)
+  and installs + starts the matching server (TigerVNC on Linux,
+  TightVNC on Windows, Screen Sharing on macOS). Nothing to install
+  by hand. Add `--no-auto-setup` to `xlight start` if you would
+  rather do that part yourself.
 
 Other commands you will use:
 
@@ -105,10 +111,11 @@ Other commands you will use:
 
 ### Windows — step by step
 
-xLight VNC itself is just a web page, so on Windows you need two
-small things first: a program that shares your Windows screen (a
-"VNC server"), and Python to run the little web server that shows
-the page.
+xLight VNC itself is just a web page, so on Windows you need Python
+to run the little web server that shows the page — and a program
+that shares your Windows screen (a "VNC server"). `xlight` installs
+the VNC server for you (from an administrator terminal); the steps
+below are only if you would rather do it by hand.
 
 1. **Install Python** from [python.org](https://www.python.org/downloads/)
    (tick "Add python to PATH" during install), then restart your
@@ -116,7 +123,8 @@ the page.
 2. **Install a VNC server** to share your screen — for example
    [TightVNC](https://www.tightvnc.com/download.php). During its
    setup, choose a VNC password and remember it: that is the password
-   people type to see your screen.
+   people type to see your screen. (Skip this step if you use
+   `xlight` — it installs TightVNC itself.)
 3. **Download xLight VNC.** Open a terminal and run:
    `git clone https://github.com/xgauravyaduvanshii/xlight-vnc.git`
    (if you do not have git, install it from

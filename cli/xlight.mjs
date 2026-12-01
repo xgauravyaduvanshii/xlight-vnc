@@ -31,9 +31,10 @@
  * everything in this terminal instead (handy for debugging).
  *
  * What runs where:
- *   - The VNC server shares this computer's screen (TigerVNC on
- *     Linux; TightVNC or similar on Windows — the CLI never pretends
- *     to be the VNC server itself).
+ *   - The VNC server shares this computer's screen. When none is
+ *     running, xlight sets one up itself: TigerVNC on Linux,
+ *     TightVNC on Windows, Screen Sharing on macOS
+ *     (--no-auto-setup turns that off).
  *   - The proxy (utils/novnc_proxy, websockify) serves the xLight
  *     web page on port 6080 and connects browsers to the VNC server.
  *   - The tunl service (host/tunl-server.mjs) gives the screen a
@@ -62,6 +63,7 @@ const PKG_DIR = path.resolve(path.dirname(SCRIPT_PATH), "..");
 const HOME = os.homedir();
 const IS_LINUX = process.platform === "linux";
 const IS_WINDOWS = process.platform === "win32";
+const IS_MAC = process.platform === "darwin";
 
 const CONFIG_DIR = path.join(HOME, ".config", "xlight");
 const CONFIG_FILE = path.join(CONFIG_DIR, "config.json");
@@ -78,7 +80,7 @@ const DEFAULT_TUNL_PORT = parseInt(process.env.XLIGHT_TUNL_PORT || "6081", 10) |
 const DEFAULT_VNC_HOST = "127.0.0.1";
 const DEFAULT_VNC_PORT = 5901;
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 
 // Piping output to `head` closes the pipe early; do not crash on it.
 process.stdout.on("error", (e) => {
@@ -87,7 +89,7 @@ process.stdout.on("error", (e) => {
 
 // ---------------------------------------------------------------- helpers
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function out(line = "") { process.stdout.write(line + "\n"); }
 function err(line = "") { process.stderr.write(line + "\n"); }
@@ -441,6 +443,450 @@ async function stopVncServer(vncPort) {
     await sleep(1000);
 }
 
+// ---------------------------------------------------------------- auto-setup
+//
+// When `xlight start` finds no VNC server, it does not just give up:
+// it detects the system first (Windows / macOS / Linux / Codespace)
+// and sets a server up by itself, then carries on with the normal
+// start. Use --no-auto-setup to get the old behaviour instead
+// (a plain "no VNC server" error).
+//
+// Linux: TigerVNC + a small desktop, from the system package
+// manager — the same pieces codespace-setup.sh installs.
+// Windows: TightVNC, silent MSI install, registered as a service.
+// macOS: the built-in Screen Sharing server, via Apple's kickstart
+// tool. The Windows and macOS paths are written from the vendors'
+// documented commands; they could not be run on this Linux VM, so
+// they are untested — see the note on each one.
+
+let aptListUpdated = false;
+
+function detectEnvironment() {
+    const platform = IS_WINDOWS ? "windows" : IS_MAC ? "macos" : "linux";
+    const isCodespace = !!(process.env.CODESPACE_NAME || process.env.CODESPACES ||
+        process.env.REMOTE_CONTAINERS);
+    let isContainer = false;
+    try {
+        isContainer = fs.existsSync("/.dockerenv");
+        if (!isContainer) {
+            const cgroup = fs.readFileSync("/proc/self/cgroup", "utf8");
+            isContainer = /docker|kubepods|containerd/.test(cgroup);
+        }
+    } catch { /* not a container, or /proc is not there */ }
+    let distroId = "";
+    if (platform === "linux") {
+        try {
+            const release = fs.readFileSync("/etc/os-release", "utf8");
+            for (const line of release.split("\n")) {
+                const m = line.match(/^ID=(.*)$/);
+                if (m) { distroId = m[1].replace(/^"|"$/g, ""); }
+            }
+        } catch { /* no os-release (odd Linux, or none at all) */ }
+    }
+    const pkgManager = platform === "linux" ? detectPackageManager() : null;
+    const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
+    const hasSudo = !!findBin("sudo");
+    const label = platform === "windows" ? "Windows" :
+        platform === "macos" ? "macOS" :
+            isCodespace ? "GitHub Codespace (Linux" + (distroId ? ", " + distroId : "") + ")" :
+                "Linux" + (distroId ? " (" + distroId + ")" : "");
+    return { platform, isCodespace, isContainer, distroId, pkgManager, isRoot, hasSudo, label };
+}
+
+function detectPackageManager() {
+    for (const pm of ["apt-get", "dnf", "yum", "pacman", "zypper", "apk"]) {
+        if (findBin(pm)) { return pm; }
+    }
+    return null;
+}
+
+// Run a command with its output shown live (package installs print
+// progress this way). Returns the exit code, or -1 on timeout.
+function runLive(cmd, args, timeoutMs = 600000) {
+    return new Promise((resolve) => {
+        const child = spawn(cmd, args, {
+            stdio: "inherit",
+            env: { ...process.env, DEBIAN_FRONTEND: "noninteractive" },
+        });
+        const timer = setTimeout(() => {
+            try { child.kill("SIGKILL"); } catch { /* already gone */ }
+            resolve(-1);
+        }, timeoutMs);
+        child.on("error", () => { clearTimeout(timer); resolve(1); });
+        child.on("close", (code) => { clearTimeout(timer); resolve(code ?? 1); });
+    });
+}
+
+// [cmd, args] with sudo in front when this user is not root.
+function rootCmd(env, cmd, args) {
+    if (env.isRoot || !env.hasSudo) { return [cmd, args]; }
+    return ["sudo", [cmd, ...args]];
+}
+
+// TigerVNC + a desktop, per package manager. The apt list is the
+// same one codespace-setup.sh uses; the others take the smallest
+// working set (server + openbox) because their desktop package
+// names differ.
+const LINUX_VNC_PKGS = {
+    "apt-get": ["tigervnc-standalone-server", "tigervnc-tools"],
+    dnf: ["tigervnc-server"],
+    yum: ["tigervnc-server"],
+    pacman: ["tigervnc"],
+    zypper: ["tigervnc"],
+    apk: ["tigervnc"],
+};
+const LINUX_DESKTOP_PKGS = {
+    "apt-get": ["xfce4-session", "xfwm4", "xfce4-panel", "xfce4-terminal", "dbus-x11", "openbox", "xterm"],
+    dnf: ["openbox", "xterm"],
+    yum: ["openbox", "xterm"],
+    pacman: ["openbox", "xterm"],
+    zypper: ["openbox", "xterm"],
+    apk: ["openbox", "xterm"],
+};
+
+function hasDesktopSession() {
+    for (const bin of ["startxfce4", "xfce4-session", "openbox-session", "openbox",
+                       "gnome-session", "startplasma-x11", "mate-session", "xterm"]) {
+        if (findBin(bin)) { return true; }
+    }
+    return false;
+}
+
+// True when apt already has a usable, recent package list, so
+// `apt-get update` can be skipped.
+function aptListsFresh(maxAgeMs = 6 * 60 * 60 * 1000) {
+    try {
+        const dir = "/var/lib/apt/lists";
+        const now = Date.now();
+        for (const name of fs.readdirSync(dir)) {
+            if (!name.endsWith("_Packages")) { continue; }
+            const stat = fs.statSync(path.join(dir, name));
+            if (stat.size > 0 && now - stat.mtimeMs < maxAgeMs) { return true; }
+        }
+    } catch { /* no lists yet */ }
+    return false;
+}
+
+async function installLinuxPackages(env, pkgs) {
+    const pm = env.pkgManager;
+    if (!pm) { return false; }
+    if (pm === "apt-get" && !aptListUpdated) {
+        // The package list only needs refreshing when it is stale:
+        // on a machine whose lists are fresh, skip the update
+        // entirely (a slow mirror can make it take many minutes).
+        // When it does run, a failure is not fatal — the install
+        // below still tries with whatever lists are already there.
+        if (!aptListsFresh()) {
+            out("Updating the package list (apt-get update) — this can take a minute...");
+            const [cmd, args] = rootCmd(env, "apt-get", ["update"]);
+            const code = await runLive(cmd, args, 180000);
+            if (code !== 0) {
+                out("Warning: apt-get update did not finish — continuing");
+                out("with the package lists already on this computer.");
+            }
+        }
+        aptListUpdated = true;
+    }
+    const installArgs = {
+        "apt-get": ["install", "-y", "--no-install-recommends"],
+        dnf: ["install", "-y"],
+        yum: ["install", "-y"],
+        pacman: ["-Sy", "--noconfirm"],
+        zypper: ["--non-interactive", "install"],
+        apk: ["add"],
+    }[pm];
+    if (!installArgs) { return false; }
+    const [cmd, args] = rootCmd(env, pm, [...installArgs, ...pkgs]);
+    return (await runLive(cmd, args)) === 0;
+}
+
+// ~/.vnc/xstartup — the same session choice codespace-setup.sh
+// uses: XFCE when it is there, openbox next, xterm as a last resort
+// (never a blank screen).
+function writeVncXstartup() {
+    const vncDir = path.join(HOME, ".vnc");
+    fs.mkdirSync(vncDir, { recursive: true, mode: 0o700 });
+    const file = path.join(vncDir, "xstartup");
+    const content = [
+        "#!/bin/sh",
+        "# Written by `xlight` auto-setup. Starts the desktop for the VNC server.",
+        "unset SESSION_MANAGER",
+        "unset DBUS_SESSION_BUS_ADDRESS",
+        "if command -v startxfce4 >/dev/null 2>&1; then",
+        "  exec startxfce4",
+        "elif command -v openbox-session >/dev/null 2>&1; then",
+        "  exec openbox-session",
+        "elif command -v openbox >/dev/null 2>&1; then",
+        "  exec openbox",
+        "elif command -v xterm >/dev/null 2>&1; then",
+        "  xterm &",
+        "  exec /bin/sh",
+        "else",
+        "  exec sleep infinity",
+        "fi",
+        "",
+    ].join("\n");
+    fs.writeFileSync(file, content, { mode: 0o755 });
+    try { fs.chmodSync(file, 0o755); } catch { /* best effort */ }
+}
+
+// Linux (and Codespaces): install TigerVNC + a desktop when they are
+// missing, write ~/.vnc/xstartup, set the password when one was
+// given, and start the server. Returns { host, port } or null.
+async function setupLinuxVnc(env, { vncHost, vncPort, noPassword, password }) {
+    if (!env.pkgManager && !findBin("vncserver")) {
+        err("No supported package manager found (looked for apt-get, dnf,");
+        err("yum, pacman, zypper, apk), so xlight cannot install a VNC");
+        err("server by itself. Install TigerVNC by hand, then run `xlight` again.");
+        return null;
+    }
+    if (!findBin("vncserver") || (password && !findBin("vncpasswd"))) {
+        const pkgs = LINUX_VNC_PKGS[env.pkgManager] || [];
+        out("Installing the VNC server (" + pkgs.join(" ") + ")...");
+        if (!(await installLinuxPackages(env, pkgs)) || !findBin("vncserver")) {
+            err("The VNC server could not be installed. Install TigerVNC");
+            err("by hand, then run `xlight` again.");
+            return null;
+        }
+        out("VNC server installed.");
+    }
+    if (!hasDesktopSession()) {
+        const pkgs = LINUX_DESKTOP_PKGS[env.pkgManager] || [];
+        out("Installing a small desktop (" + pkgs.join(" ") + ")...");
+        if (!(await installLinuxPackages(env, pkgs)) || !hasDesktopSession()) {
+            out("The desktop install did not leave a session behind —");
+            out("trying openbox on its own...");
+            if (!(await installLinuxPackages(env, ["openbox"])) || !hasDesktopSession()) {
+                err("No desktop could be installed, so the VNC screen would");
+                err("be blank. Install XFCE or openbox by hand, then run `xlight` again.");
+                return null;
+            }
+        }
+        out("Desktop installed.");
+    }
+    writeVncXstartup();
+    if (password) {
+        if (!findBin("vncpasswd")) {
+            err("vncpasswd is missing, so the password cannot be applied.");
+            return null;
+        }
+        if (!(await setVncPassword(password))) {
+            err("Could not set the VNC password with vncpasswd.");
+            return null;
+        }
+    }
+    // A stale :1 that is listed but never answers RFB would make the
+    // start below fail — clear it first.
+    try {
+        const list = await execCapture("vncserver", ["-list"], { timeout: 10000 });
+        if (list.stdout.includes(":" + vncDisplay(vncPort))) {
+            await execCapture("vncserver", ["-kill", ":" + vncDisplay(vncPort)], { timeout: 15000 });
+            await sleep(1000);
+        }
+    } catch { /* best effort */ }
+    out("Starting the VNC server on :" + vncDisplay(vncPort) + "...");
+    if (!(await startVncServer(vncHost, vncPort, noPassword))) {
+        err("The VNC server did not start. See the message above.");
+        return null;
+    }
+    out("VNC server is up on " + vncHost + ":" + vncPort + ".");
+    return { host: vncHost, port: vncPort };
+}
+
+// Windows: download the TightVNC installer, install it silently as
+// a service, and start it. TightVNC serves the main screen on port
+// 5900. UNTESTED — written from TightVNC's documented silent-install
+// flags (msiexec /quiet ADDLOCAL=Server SERVER_REGISTER_AS_SERVICE=1
+// SET_USEVNCAUTHENTICATION=1 VALUE_OF_USEVNCAUTHENTICATION=1
+// SET_PASSWORD=1 VALUE_OF_PASSWORD=...); no Windows machine was
+// available to run it on.
+const TIGHTVNC_MSI_64 = "https://www.tightvnc.com/download/2.8.81/tightvnc-2.8.81-gpl-setup-64bit.msi";
+const TIGHTVNC_MSI_32 = "https://www.tightvnc.com/download/2.8.81/tightvnc-2.8.81-gpl-setup-32bit.msi";
+
+function downloadFile(url, dest, redirects = 5) {
+    return new Promise((resolve) => {
+        const lib = url.startsWith("https:") ? https : http;
+        const req = lib.get(url, { timeout: 60000 }, (res) => {
+            if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects > 0) {
+                res.resume();
+                downloadFile(res.headers.location, dest, redirects - 1).then(resolve);
+                return;
+            }
+            if (res.statusCode !== 200) {
+                res.resume();
+                resolve(false);
+                return;
+            }
+            const file = fs.createWriteStream(dest);
+            res.pipe(file);
+            file.on("finish", () => { file.close(); resolve(true); });
+            file.on("error", () => resolve(false));
+        });
+        req.on("timeout", () => { req.destroy(); resolve(false); });
+        req.on("error", () => resolve(false));
+    });
+}
+
+function isWindowsAdmin() {
+    // `net session` only succeeds for administrators.
+    try {
+        execFileSync("net", ["session"], { timeout: 10000, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function findTightVncServer() {
+    const dirs = [process.env.ProgramFiles, process.env["ProgramFiles(x86)"]]
+        .filter(Boolean);
+    for (const dir of dirs) {
+        const exe = path.join(dir, "TightVNC", "tvnserver.exe");
+        if (fs.existsSync(exe)) { return exe; }
+    }
+    return null;
+}
+
+async function setupWindowsVnc({ noPassword, password }) {
+    if (!isWindowsAdmin()) {
+        err("Setting up TightVNC needs an administrator terminal.");
+        err("Right-click the terminal, choose \"Run as administrator\",");
+        err("then run `xlight` again.");
+        return null;
+    }
+    let serverExe = findTightVncServer();
+    if (!serverExe) {
+        const url = process.arch === "x64" ? TIGHTVNC_MSI_64 : TIGHTVNC_MSI_32;
+        const msi = path.join(CACHE_DIR, "tightvnc-setup.msi");
+        fs.mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 });
+        out("Downloading TightVNC...");
+        if (!(await downloadFile(url, msi))) {
+            err("Could not download the TightVNC installer. Check the");
+            err("network, or install TightVNC by hand from tightvnc.com.");
+            return null;
+        }
+        out("Installing TightVNC silently (as a Windows service)...");
+        const props = ["ADDLOCAL=Server", "SERVER_REGISTER_AS_SERVICE=1",
+                       "SERVER_ADD_FIREWALL_EXCEPTION=1", "SET_USEVNCAUTHENTICATION=1",
+                       "VALUE_OF_USEVNCAUTHENTICATION=" + (noPassword ? "0" : "1")];
+        if (!noPassword) {
+            // The password travels on the msiexec command line — that
+            // is how TightVNC's own silent install documents it. It
+            // is never printed or logged by xlight.
+            props.push("SET_PASSWORD=1", "VALUE_OF_PASSWORD=" + password);
+        }
+        const code = await runLive("msiexec", ["/i", msi, "/quiet", "/norestart", ...props], 300000);
+        try { fs.unlinkSync(msi); } catch { /* best effort */ }
+        if (code !== 0) {
+            err("The TightVNC install failed (msiexec exit " + code + ").");
+            err("Install TightVNC by hand from tightvnc.com, then run `xlight` again.");
+            return null;
+        }
+        serverExe = findTightVncServer();
+    } else {
+        out("TightVNC is already installed — using it.");
+    }
+    if (!serverExe) {
+        err("TightVNC installed, but tvnserver.exe was not found where expected.");
+        return null;
+    }
+    out("Starting the TightVNC service...");
+    await execCapture(serverExe, ["-install", "-silent"], { timeout: 60000 });
+    await execCapture(serverExe, ["-start", "-silent"], { timeout: 60000 });
+    // TightVNC serves the main screen on 5900.
+    if (await waitForTcp("127.0.0.1", 5900, 20000)) {
+        out("VNC server is up on 127.0.0.1:5900.");
+        return { host: "127.0.0.1", port: 5900 };
+    }
+    err("TightVNC did not start answering on port 5900.");
+    return null;
+}
+
+// macOS: enable the built-in Screen Sharing server with Apple's
+// kickstart tool. It serves the main screen on port 5900 and always
+// needs a VNC password (legacy VNC passwords are at most 8
+// characters). UNTESTED — written from Apple's documented kickstart
+// flags; no Mac was available to run it on.
+const MAC_KICKSTART = "/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart";
+
+async function setupMacVnc({ password }) {
+    if (!password) {
+        err("macOS Screen Sharing always needs a VNC password, so it");
+        err("cannot start without one. Use option 1, 2 or 4 instead.");
+        return null;
+    }
+    if (!fs.existsSync(MAC_KICKSTART)) {
+        err("The macOS Remote Management tool (kickstart) was not found.");
+        err("Enable Screen Sharing once in System Settings → General →");
+        err("Sharing, then run `xlight` again.");
+        return null;
+    }
+    // Legacy VNC passwords are at most 8 characters.
+    let macPassword = password;
+    if (macPassword.length > 8) {
+        macPassword = macPassword.slice(0, 8);
+        out("Note: macOS VNC passwords are at most 8 characters —");
+        out("using the first 8. The saved password was updated to match.");
+        const cfg = loadConfig();
+        cfg.vncPassword = macPassword;
+        saveConfig(cfg);
+    }
+    out("Enabling macOS Screen Sharing (needs administrator rights)...");
+    const prefix = typeof process.getuid === "function" && process.getuid() === 0 ? [] : ["sudo"];
+    const args = [...prefix, MAC_KICKSTART, "-activate", "-configure", "-access", "-on",
+                  "-clientopts", "-setvnclegacy", "-vnclegacy", "yes",
+                  "-clientopts", "-setvncpw", "-vncpw", macPassword,
+                  "-restart", "-agent", "-privs", "-all"];
+    // The password travels on the kickstart command line — that is
+    // how Apple's own examples pass it. It is never printed or
+    // logged by xlight.
+    const code = await runLive(args[0], args.slice(1), 120000);
+    if (code !== 0) {
+        err("kickstart failed (exit " + code + "). If it asked for an");
+        err("administrator password, run `xlight` from an admin account.");
+        return null;
+    }
+    if (await waitForTcp("127.0.0.1", 5900, 20000)) {
+        out("VNC server is up on 127.0.0.1:5900.");
+        return { host: "127.0.0.1", port: 5900 };
+    }
+    err("Screen Sharing did not start answering on port 5900.");
+    return null;
+}
+
+// Detect the system, install + start a VNC server for it, and return
+// where it listens ({ host, port }) — or null when it could not be
+// set up. Runs automatically from startFlow unless --no-auto-setup.
+async function ensureVncServer({ vncHost, vncPort, noPassword, password }) {
+    const env = detectEnvironment();
+    out("No VNC server found — setting one up automatically (" + env.label + ")...");
+    let setup;
+    if (env.platform === "windows") {
+        setup = await setupWindowsVnc({ noPassword, password });
+    } else if (env.platform === "macos") {
+        setup = await setupMacVnc({ password });
+    } else {
+        setup = await setupLinuxVnc(env, { vncHost, vncPort, noPassword, password });
+    }
+    if (!setup) { return null; }
+    if (noPassword) {
+        // The server must really offer type 1 (None) — that is the
+        // "no password" security type. Anything else means it still
+        // wants a password.
+        const types = await probeRfbSecurity(setup.host, setup.port);
+        if (types !== null && types.includes(1)) { return setup; }
+        if (types === null) {
+            out("Warning: could not check whether the VNC server asks for a");
+            out("password — continuing, the browser will ask if it does.");
+            return setup;
+        }
+        err("The VNC server still asks for a password. Start it without");
+        err("password auth first, or use option 1 / 2 / 4 instead.");
+        return null;
+    }
+    return setup;
+}
+
 // ---------------------------------------------------------------- tunl service
 
 function tunlBase() {
@@ -546,7 +992,7 @@ async function tunlLoginFlow() {
         const deadline = Date.now() + 10 * 60 * 1000;
         while (Date.now() < deadline) {
             await sleep(3000);
-            let st = null;
+            let st;
             try {
                 const res = await httpJson(tunlBase() + "/api/tunl/login/status", { timeoutMs: 5000 });
                 st = res.body;
@@ -739,8 +1185,8 @@ async function startProxy(vncHost, vncPort, proxyPort, bind, background) {
 
 async function startFlow(mode, opts) {
     const interactive = isInteractive();
-    const vncHost = opts.vncHost;
-    const vncPort = opts.vncPort;
+    let vncHost = opts.vncHost;
+    let vncPort = opts.vncPort;
     const proxyPort = opts.proxyPort;
     const bind = opts.public ? "0.0.0.0" : "127.0.0.1";
     const background = opts.background;
@@ -773,6 +1219,9 @@ async function startFlow(mode, opts) {
                 err("Could not set the VNC password with vncpasswd. Continuing anyway —");
                 err("the browser will ask for the password the VNC server already has.");
             }
+        } else if (opts.autoSetup) {
+            out("Note: no password tool was found yet — the automatic");
+            out("setup will apply this password when it installs the server.");
         } else {
             out("Note: set this same password in your VNC server as well");
             out("(for example TightVNC settings on Windows) — xLight VNC");
@@ -792,33 +1241,16 @@ async function startFlow(mode, opts) {
         if (!ok) { return 1; }
     }
 
-    // 3. VNC server: check, start when missing, restart when the
-    //    password was just changed under a running server.
+    // 3. VNC server: check, set one up automatically when missing
+    //    (unless --no-auto-setup), restart when the password was just
+    //    changed under a running server.
     const vncUp = await tcpConnect(vncHost, vncPort, 2000);
     if (!vncUp) {
-        if (mode.noPassword) {
-            if (!IS_LINUX || !findBin("vncserver")) {
-                err("No VNC server is running on " + vncHost + ":" + vncPort + ".");
-                err("Start one first (on Windows: TightVNC), then run `xlight` again.");
-                return 1;
-            }
-            out("No VNC server found — starting one without a password...");
-            if (!(await startVncServer(vncHost, vncPort, true))) { return 1; }
-        } else if (mode.password || fs.existsSync(path.join(HOME, ".vnc", "passwd"))) {
-            if (!IS_LINUX || !findBin("vncserver")) {
-                err("No VNC server is running on " + vncHost + ":" + vncPort + ".");
-                err("Start one first (on Windows: TightVNC), then run `xlight` again.");
-                return 1;
-            }
-            out("No VNC server found — starting one...");
-            if (!(await startVncServer(vncHost, vncPort, false))) { return 1; }
-        } else {
-            // Plain start (option 1) with no password set anywhere yet.
-            if (!IS_LINUX || !findBin("vncserver")) {
-                err("No VNC server is running on " + vncHost + ":" + vncPort + ".");
-                err("Start one first (on Windows: TightVNC), then run `xlight` again.");
-                return 1;
-            }
+        // Plain start (option 1) with no password set anywhere yet:
+        // ask first, so the setup knows whether to use a password.
+        let wantNoPassword = mode.noPassword;
+        if (!mode.password && !mode.noPassword &&
+            !fs.existsSync(path.join(HOME, ".vnc", "passwd"))) {
             if (interactive) {
                 const setOne = await askYesNo("No VNC password is set yet. Set one now?", true);
                 if (setOne) {
@@ -829,10 +1261,37 @@ async function startFlow(mode, opts) {
                 } else {
                     out("Starting the VNC server without a password — anyone on");
                     out("this computer can connect. Use option 2 to add one later.");
+                    wantNoPassword = true;
                 }
+            } else {
+                wantNoPassword = true;
             }
-            out("No VNC server found — starting one...");
-            if (!(await startVncServer(vncHost, vncPort, !mode.password))) { return 1; }
+        }
+        if (!opts.autoSetup) {
+            err("No VNC server is running on " + vncHost + ":" + vncPort + ".");
+            err("Start one first (on Windows: TightVNC), then run `xlight` again.");
+            err("Tip: run without --no-auto-setup and xlight will set one up.");
+            return 1;
+        }
+        const setup = await ensureVncServer({
+            vncHost,
+            vncPort,
+            noPassword: wantNoPassword,
+            password: mode.password ? vncPassword : null,
+        });
+        if (!setup) { return 1; }
+        if (setup.port !== vncPort || setup.host !== vncHost) {
+            out("Note: this system's VNC server listens on " +
+                setup.host + ":" + setup.port + ",");
+            out("so xlight will use that instead of " +
+                vncHost + ":" + vncPort + ".");
+        }
+        vncHost = setup.host;
+        vncPort = setup.port;
+        if (!(await tcpConnect(vncHost, vncPort, 2000))) {
+            err("The VNC server was set up but is not answering on " +
+                vncHost + ":" + vncPort + ".");
+            return 1;
         }
     } else {
         if (mode.noPassword) {
@@ -1162,23 +1621,23 @@ function enableAutostart(state) {
         if (IS_WINDOWS) {
             return new Promise((resolve) => {
                 execFile("schtasks", ["/create", "/tn", "xLight VNC", "/tr", exec, "/sc", "onstart", "/f"],
-                    (error) => {
-                        if (error) {
-                            out("Could not create the Windows autostart task automatically.");
-                            out("To add it by hand, run in an admin terminal:");
-                            out('  schtasks /create /tn "xLight VNC" /tr "' + exec + '" /sc onstart');
-                            cfg.autostart.enabled = false;
-                            cfg.autostart.method = "schtasks-failed";
-                            saveConfig(cfg);
-                            resolve({ enabled: false, method: "schtasks-failed" });
-                            return;
-                        }
-                        out("Autostart is on (Windows scheduled task \"xLight VNC\").");
-                        cfg.autostart.enabled = true;
-                        cfg.autostart.method = "schtasks";
-                        saveConfig(cfg);
-                        resolve({ enabled: true, method: "schtasks" });
-                    });
+                         (error) => {
+                             if (error) {
+                                 out("Could not create the Windows autostart task automatically.");
+                                 out("To add it by hand, run in an admin terminal:");
+                                 out('  schtasks /create /tn "xLight VNC" /tr "' + exec + '" /sc onstart');
+                                 cfg.autostart.enabled = false;
+                                 cfg.autostart.method = "schtasks-failed";
+                                 saveConfig(cfg);
+                                 resolve({ enabled: false, method: "schtasks-failed" });
+                                 return;
+                             }
+                             out("Autostart is on (Windows scheduled task \"xLight VNC\").");
+                             cfg.autostart.enabled = true;
+                             cfg.autostart.method = "schtasks";
+                             saveConfig(cfg);
+                             resolve({ enabled: true, method: "schtasks" });
+                         });
             });
         }
         out("Autostart: this system is not Linux or Windows — no automatic");
@@ -1379,6 +1838,11 @@ function printHelp() {
     out("  xlight --help                  This help");
     out("  xlight --version               Show the version");
     out("");
+    out("If no VNC server is running, xlight sets one up for this");
+    out("computer automatically (TigerVNC on Linux, TightVNC on");
+    out("Windows, Screen Sharing on macOS). Add --no-auto-setup to");
+    out("`xlight start` to stop that and get the old error instead.");
+    out("");
     out("The VNC password belongs to the VNC server, not to xLight VNC.");
     out("Without a password anyone who can reach the page can control");
     out("the screen — use it only on your own computer.");
@@ -1398,6 +1862,7 @@ function parseArgs(argv) {
         public: false,
         background: true,
         foreground: false,
+        autoSetup: true,
     };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
@@ -1412,6 +1877,7 @@ function parseArgs(argv) {
         if (a === "--no-password") { opts.noPassword = true; continue; }
         if (a === "--tunl") { opts.tunl = true; continue; }
         if (a === "--no-browser") { opts.noBrowser = true; continue; }
+        if (a === "--no-auto-setup") { opts.autoSetup = false; continue; }
         if (a === "--public") { opts.public = true; continue; }
         if (a === "--foreground") { opts.foreground = true; opts.background = false; continue; }
         if (a === "--background") { opts.background = true; opts.foreground = false; continue; }

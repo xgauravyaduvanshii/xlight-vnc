@@ -601,7 +601,7 @@ const Audio = {
                                     window.clearInterval(rtpTimer);
                                     return;
                                 }
-                                let stats = null;
+                                let stats;
                                 try {
                                     stats = await pc.getStats();
                                 } catch (err) {

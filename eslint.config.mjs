@@ -100,4 +100,12 @@ export default defineConfig([
             "no-console": 0,
         },
     },
+    {
+        files: ["cli/*"],
+        languageOptions: {
+            globals: {
+                ...globals.node,
+            }
+        },
+    },
 ]);
