@@ -1,0 +1,1 @@
+{"customizations":{"vscode":{"extensions":[]}},"forwardPorts":[6080],"image":"mcr.microsoft.com/devcontainers/base:ubuntu-24.04","name":"xLight VNC test","portsAttributes":{"6080":{"label":"xLight VNC","onAutoForward":"openBrowser"}},"postCreateCommand":"bash codespace-setup.sh"}

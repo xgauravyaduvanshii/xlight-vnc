@@ -1,0 +1,400 @@
+# Dutch translations for xLight VNC package
+# Nederlandse vertalingen voor het pakket xLight VNC.
+# Copyright (C) 2018 The noVNC authors
+# This file is distributed under the same license as the noVNC package.
+# Loek Janssen <loekjanssen@gmail.com>, 2016.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xLight VNC 1.0.0\n"
+"Report-Msgid-Bugs-To: https://github.com/xgauravyaduvanshii/xlight-vnc/issues\n"
+"POT-Creation-Date: 2025-02-14 10:14+0100\n"
+"PO-Revision-Date: 2025-03-03 18:20+0100\n"
+"Last-Translator: Harold Horsman <haroldhorsman@gmail.com>\n"
+"Language-Team: none\n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.5\n"
+
+#: ../app/ui.js:84
+msgid ""
+"Running without HTTPS is not recommended, crashes or other issues are likely."
+msgstr ""
+"Het is niet aan te raden om zonder HTTPS te werken, crashes of andere "
+"problemen zijn dan waarschijnlijk."
+
+#: ../app/ui.js:413
+msgid "Connecting..."
+msgstr "Aan het verbinden…"
+
+#: ../app/ui.js:420
+msgid "Disconnecting..."
+msgstr "Bezig om verbinding te verbreken..."
+
+#: ../app/ui.js:426
+msgid "Reconnecting..."
+msgstr "Opnieuw verbinding maken..."
+
+#: ../app/ui.js:431
+msgid "Internal error"
+msgstr "Interne fout"
+
+#: ../app/ui.js:1079
+#, fuzzy
+msgid "Failed to connect to server: "
+msgstr "Verbinding maken met server is mislukt"
+
+#: ../app/ui.js:1145
+msgid "Connected (encrypted) to "
+msgstr "Verbonden (versleuteld) met "
+
+#: ../app/ui.js:1147
+msgid "Connected (unencrypted) to "
+msgstr "Verbonden (onversleuteld) met "
+
+#: ../app/ui.js:1170
+msgid "Something went wrong, connection is closed"
+msgstr "Er iets fout gelopen, verbinding werd verbroken"
+
+#: ../app/ui.js:1173
+msgid "Failed to connect to server"
+msgstr "Verbinding maken met server is mislukt"
+
+#: ../app/ui.js:1185
+msgid "Disconnected"
+msgstr "Verbinding verbroken"
+
+#: ../app/ui.js:1200
+msgid "New connection has been rejected with reason: "
+msgstr "Nieuwe verbinding is geweigerd met de volgende reden: "
+
+#: ../app/ui.js:1203
+msgid "New connection has been rejected"
+msgstr "Nieuwe verbinding is geweigerd"
+
+#: ../app/ui.js:1269
+msgid "Credentials are required"
+msgstr "Inloggegevens zijn nodig"
+
+#: ../xlight.html:106
+msgid "xLight VNC encountered an error:"
+msgstr "xLight VNC heeft een fout bemerkt:"
+
+#: ../xlight.html:116
+msgid "Hide/Show the control bar"
+msgstr "Verberg/Toon de bedieningsbalk"
+
+#: ../xlight.html:125
+msgid "Drag"
+msgstr "Sleep"
+
+#: ../xlight.html:125
+#, fuzzy
+msgid "Move/Drag viewport"
+msgstr "Verplaats/Versleep Kijkvenster"
+
+#: ../xlight.html:131
+msgid "Keyboard"
+msgstr "Toetsenbord"
+
+#: ../xlight.html:131
+#, fuzzy
+msgid "Show keyboard"
+msgstr "Toon Toetsenbord"
+
+#: ../xlight.html:136
+msgid "Extra keys"
+msgstr "Extra toetsen"
+
+#: ../xlight.html:136
+#, fuzzy
+msgid "Show extra keys"
+msgstr "Toon Extra Toetsen"
+
+#: ../xlight.html:141
+msgid "Ctrl"
+msgstr "Ctrl"
+
+#: ../xlight.html:141
+msgid "Toggle Ctrl"
+msgstr "Ctrl omschakelen"
+
+#: ../xlight.html:144
+msgid "Alt"
+msgstr "Alt"
+
+#: ../xlight.html:144
+msgid "Toggle Alt"
+msgstr "Alt omschakelen"
+
+#: ../xlight.html:147
+msgid "Toggle Windows"
+msgstr "Vensters omschakelen"
+
+#: ../xlight.html:147
+msgid "Windows"
+msgstr "Vensters"
+
+#: ../xlight.html:150
+msgid "Send Tab"
+msgstr "Tab Sturen"
+
+#: ../xlight.html:150
+msgid "Tab"
+msgstr "Tab"
+
+#: ../xlight.html:153
+msgid "Esc"
+msgstr "Esc"
+
+#: ../xlight.html:153
+msgid "Send Escape"
+msgstr "Escape Sturen"
+
+#: ../xlight.html:156
+msgid "Ctrl+Alt+Del"
+msgstr "Ctrl-Alt-Del"
+
+#: ../xlight.html:156
+msgid "Send Ctrl-Alt-Del"
+msgstr "Ctrl-Alt-Del Sturen"
+
+#: ../xlight.html:163
+msgid "Shutdown/Reboot"
+msgstr "Uitschakelen/Herstarten"
+
+#: ../xlight.html:163
+msgid "Shutdown/Reboot..."
+msgstr "Uitschakelen/Herstarten..."
+
+#: ../xlight.html:169
+msgid "Power"
+msgstr "Systeem"
+
+#: ../xlight.html:171
+msgid "Shutdown"
+msgstr "Uitschakelen"
+
+#: ../xlight.html:172
+msgid "Reboot"
+msgstr "Herstarten"
+
+#: ../xlight.html:173
+msgid "Reset"
+msgstr "Resetten"
+
+#: ../xlight.html:178 ../xlight.html:184
+msgid "Clipboard"
+msgstr "Klembord"
+
+#: ../xlight.html:186
+msgid "Edit clipboard content in the textarea below."
+msgstr "Edit de inhoud van het klembord in het tekstveld hieronder"
+
+#: ../xlight.html:194
+#, fuzzy
+msgid "Full screen"
+msgstr "Volledig Scherm"
+
+#: ../xlight.html:199 ../xlight.html:205
+msgid "Settings"
+msgstr "Instellingen"
+
+#: ../xlight.html:211
+#, fuzzy
+msgid "Shared mode"
+msgstr "Gedeelde Modus"
+
+#: ../xlight.html:218
+#, fuzzy
+msgid "View only"
+msgstr "Alleen Kijken"
+
+#: ../xlight.html:226
+msgid "Clip to window"
+msgstr "Randen buiten venster afsnijden"
+
+#: ../xlight.html:231
+msgid "Scaling mode:"
+msgstr "Schaalmodus:"
+
+#: ../xlight.html:233
+msgid "None"
+msgstr "Geen"
+
+#: ../xlight.html:234
+#, fuzzy
+msgid "Local scaling"
+msgstr "Lokaal Schalen"
+
+#: ../xlight.html:235
+#, fuzzy
+msgid "Remote resizing"
+msgstr "Op Afstand Formaat Wijzigen"
+
+#: ../xlight.html:240
+msgid "Advanced"
+msgstr "Geavanceerd"
+
+#: ../xlight.html:243
+msgid "Quality:"
+msgstr "Kwaliteit:"
+
+#: ../xlight.html:247
+msgid "Compression level:"
+msgstr "Compressieniveau:"
+
+#: ../xlight.html:252
+msgid "Repeater ID:"
+msgstr "Repeater ID:"
+
+#: ../xlight.html:256
+msgid "WebSocket"
+msgstr "WebSocket"
+
+#: ../xlight.html:261
+msgid "Encrypt"
+msgstr "Versleutelen"
+
+#: ../xlight.html:266
+msgid "Host:"
+msgstr "Host:"
+
+#: ../xlight.html:270
+msgid "Port:"
+msgstr "Poort:"
+
+#: ../xlight.html:274
+msgid "Path:"
+msgstr "Pad:"
+
+#: ../xlight.html:283
+#, fuzzy
+msgid "Automatic reconnect"
+msgstr "Automatisch Opnieuw Verbinden"
+
+#: ../xlight.html:288
+#, fuzzy
+msgid "Reconnect delay (ms):"
+msgstr "Vertraging voor Opnieuw Verbinden (ms):"
+
+#: ../xlight.html:295
+msgid "Show dot when no cursor"
+msgstr "Geef stip weer indien geen cursor"
+
+#: ../xlight.html:302
+msgid "Logging:"
+msgstr "Logmeldingen:"
+
+#: ../xlight.html:311
+msgid "Version:"
+msgstr "Versie:"
+
+#: ../xlight.html:319
+msgid "Disconnect"
+msgstr "Verbinding verbreken"
+
+#: ../xlight.html:342
+msgid "Connect"
+msgstr "Verbinden"
+
+#: ../xlight.html:351
+msgid "Server identity"
+msgstr "Serveridentiteit"
+
+#: ../xlight.html:354
+msgid "The server has provided the following identifying information:"
+msgstr "De server geeft de volgende identificerende informatie:"
+
+#: ../xlight.html:357
+msgid "Fingerprint:"
+msgstr "Vingerafdruk:"
+
+#: ../xlight.html:361
+msgid ""
+"Please verify that the information is correct and press \"Approve\". "
+"Otherwise press \"Reject\"."
+msgstr ""
+"Verifieer dat de informatie is correct en druk “OK”. Druk anders op "
+"“Afwijzen”."
+
+#: ../xlight.html:366
+msgid "Approve"
+msgstr "OK"
+
+#: ../xlight.html:367
+msgid "Reject"
+msgstr "Afwijzen"
+
+#: ../xlight.html:375
+msgid "Credentials"
+msgstr "Inloggegevens"
+
+#: ../xlight.html:379
+msgid "Username:"
+msgstr "Gebruikersnaam:"
+
+#: ../xlight.html:383
+msgid "Password:"
+msgstr "Wachtwoord:"
+
+# Translated by Harold Horsman
+#: ../xlight.html:387
+msgid "Send credentials"
+msgstr "Stuur inloggegevens"
+
+#: ../xlight.html:396
+msgid "Cancel"
+msgstr "Annuleren"
+
+#~ msgid "Must set host"
+#~ msgstr "Host moeten worden ingesteld"
+
+#~ msgid "Password is required"
+#~ msgstr "Wachtwoord is vereist"
+
+#~ msgid "viewport drag"
+#~ msgstr "kijkvenster slepen"
+
+#~ msgid "Active Mouse Button"
+#~ msgstr "Actieve Muisknop"
+
+#~ msgid "No mousebutton"
+#~ msgstr "Geen muisknop"
+
+#~ msgid "Left mousebutton"
+#~ msgstr "Linker muisknop"
+
+#~ msgid "Middle mousebutton"
+#~ msgstr "Middelste muisknop"
+
+#~ msgid "Right mousebutton"
+#~ msgstr "Rechter muisknop"
+
+#~ msgid "Clear"
+#~ msgstr "Wissen"
+
+#~ msgid "Send Password"
+#~ msgstr "Verzend Wachtwoord:"
+
+#~ msgid "Disconnect timeout"
+#~ msgstr "Timeout tijdens verbreken van verbinding"
+
+#~ msgid "Local Downscaling"
+#~ msgstr "Lokaal Neerschalen"
+
+#~ msgid "Local Cursor"
+#~ msgstr "Lokale Cursor"
+
+#~ msgid "Canvas not supported."
+#~ msgstr "Canvas wordt niet ondersteund."
+
+#~ msgid ""
+#~ "Forcing clipping mode since scrollbars aren't supported by IE in "
+#~ "fullscreen"
+#~ msgstr ""
+#~ "''Clipping mode' ingeschakeld, omdat schuifbalken in volledige-scherm-"
+#~ "modus in IE niet worden ondersteund"

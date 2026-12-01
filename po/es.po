@@ -1,0 +1,284 @@
+# Spanish translations for xLight VNC package
+# Traducciones al español para el paquete xLight VNC.
+# Copyright (C) 2018 The noVNC authors
+# This file is distributed under the same license as the noVNC package.
+# Juanjo Diaz <juanjo.diazmo@gmail.com>, 2018.
+# Adrian Scillato <ascillato@gmail.com>, 2021.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xLight VNC 1.0.0\n"
+"Report-Msgid-Bugs-To: https://github.com/xgauravyaduvanshii/xlight-vnc/issues\n"
+"POT-Creation-Date: 2017-10-06 10:07+0200\n"
+"PO-Revision-Date: 2021-04-23 12:00-0300\n"
+"Last-Translator: Adrian Scillato <ascillato@gmail.com>\n"
+"Language-Team: Spanish\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: ../app/ui.js:430
+msgid "Connecting..."
+msgstr "Conectando..."
+
+#: ../app/ui.js:438
+msgid "Connected (encrypted) to "
+msgstr "Conectado (con encriptación) a"
+
+#: ../app/ui.js:440
+msgid "Connected (unencrypted) to "
+msgstr "Conectado (sin encriptación) a"
+
+#: ../app/ui.js:446
+msgid "Disconnecting..."
+msgstr "Desconectando..."
+
+#: ../app/ui.js:450
+msgid "Disconnected"
+msgstr "Desconectado"
+
+#: ../app/ui.js:1052 ../core/rfb.js:248
+msgid "Must set host"
+msgstr "Se debe configurar el host"
+
+#: ../app/ui.js:1101
+msgid "Reconnecting..."
+msgstr "Reconectando..."
+
+#: ../app/ui.js:1140
+msgid "Password is required"
+msgstr "La contraseña es obligatoria"
+
+#: ../core/rfb.js:548
+msgid "Disconnect timeout"
+msgstr "Tiempo de desconexión agotado"
+
+#: ../xlight.html:89
+msgid "xLight VNC encountered an error:"
+msgstr "xLight VNC ha encontrado un error:"
+
+#: ../xlight.html:99
+msgid "Hide/Show the control bar"
+msgstr "Ocultar/Mostrar la barra de control"
+
+#: ../xlight.html:106
+msgid "Move/Drag viewport"
+msgstr "Mover/Arrastrar la ventana"
+
+#: ../xlight.html:106
+msgid "viewport drag"
+msgstr "Arrastrar la ventana"
+
+#: ../xlight.html:112 ../xlight.html:115 ../xlight.html:118 ../xlight.html:121
+msgid "Active Mouse Button"
+msgstr "Botón activo del ratón"
+
+#: ../xlight.html:112
+msgid "No mousebutton"
+msgstr "Ningún botón del ratón"
+
+#: ../xlight.html:115
+msgid "Left mousebutton"
+msgstr "Botón izquierdo del ratón"
+
+#: ../xlight.html:118
+msgid "Middle mousebutton"
+msgstr "Botón central del ratón"
+
+#: ../xlight.html:121
+msgid "Right mousebutton"
+msgstr "Botón derecho del ratón"
+
+#: ../xlight.html:124
+msgid "Keyboard"
+msgstr "Teclado"
+
+#: ../xlight.html:124
+msgid "Show keyboard"
+msgstr "Mostrar teclado"
+
+#: ../xlight.html:131
+msgid "Extra keys"
+msgstr "Teclas adicionales"
+
+#: ../xlight.html:131
+msgid "Show Extra Keys"
+msgstr "Mostrar Teclas Adicionales"
+
+#: ../xlight.html:136
+msgid "Ctrl"
+msgstr "Ctrl"
+
+#: ../xlight.html:136
+msgid "Toggle Ctrl"
+msgstr "Pulsar/Soltar Ctrl"
+
+#: ../xlight.html:139
+msgid "Alt"
+msgstr "Alt"
+
+#: ../xlight.html:139
+msgid "Toggle Alt"
+msgstr "Pulsar/Soltar Alt"
+
+#: ../xlight.html:142
+msgid "Send Tab"
+msgstr "Enviar Tabulación"
+
+#: ../xlight.html:142
+msgid "Tab"
+msgstr "Tabulación"
+
+#: ../xlight.html:145
+msgid "Esc"
+msgstr "Esc"
+
+#: ../xlight.html:145
+msgid "Send Escape"
+msgstr "Enviar Escape"
+
+#: ../xlight.html:148
+msgid "Ctrl+Alt+Del"
+msgstr "Ctrl+Alt+Del"
+
+#: ../xlight.html:148
+msgid "Send Ctrl-Alt-Del"
+msgstr "Enviar Ctrl+Alt+Del"
+
+#: ../xlight.html:156
+msgid "Shutdown/Reboot"
+msgstr "Apagar/Reiniciar"
+
+#: ../xlight.html:156
+msgid "Shutdown/Reboot..."
+msgstr "Apagar/Reiniciar..."
+
+#: ../xlight.html:162
+msgid "Power"
+msgstr "Encender"
+
+#: ../xlight.html:164
+msgid "Shutdown"
+msgstr "Apagar"
+
+#: ../xlight.html:165
+msgid "Reboot"
+msgstr "Reiniciar"
+
+#: ../xlight.html:166
+msgid "Reset"
+msgstr "Restablecer"
+
+#: ../xlight.html:171 ../xlight.html:177
+msgid "Clipboard"
+msgstr "Portapapeles"
+
+#: ../xlight.html:181
+msgid "Clear"
+msgstr "Vaciar"
+
+#: ../xlight.html:187
+msgid "Fullscreen"
+msgstr "Pantalla Completa"
+
+#: ../xlight.html:192 ../xlight.html:199
+msgid "Settings"
+msgstr "Configuraciones"
+
+#: ../xlight.html:200
+msgid "Encrypt"
+msgstr "Encriptar"
+
+#: ../xlight.html:202
+msgid "Shared Mode"
+msgstr "Modo Compartido"
+
+#: ../xlight.html:205
+msgid "View only"
+msgstr "Solo visualización"
+
+#: ../xlight.html:209
+msgid "Clip to window"
+msgstr "Recortar al tamaño de la ventana"
+
+#: ../xlight.html:212
+msgid "Scaling mode:"
+msgstr "Modo de escalado:"
+
+#: ../xlight.html:214
+msgid "None"
+msgstr "Ninguno"
+
+#: ../xlight.html:215
+msgid "Local Scaling"
+msgstr "Escalado Local"
+
+#: ../xlight.html:216
+msgid "Local Downscaling"
+msgstr "Reducción de escala local"
+
+#: ../xlight.html:217
+msgid "Remote resizing"
+msgstr "Cambio de tamaño remoto"
+
+#: ../xlight.html:222
+msgid "Advanced"
+msgstr "Avanzado"
+
+#: ../xlight.html:225
+msgid "Local Cursor"
+msgstr "Cursor Local"
+
+#: ../xlight.html:229
+msgid "Repeater ID:"
+msgstr "ID del Repetidor:"
+
+#: ../xlight.html:233
+msgid "WebSocket"
+msgstr "WebSocket"
+
+#: ../xlight.html:239
+msgid "Host:"
+msgstr "Host:"
+
+#: ../xlight.html:243
+msgid "Port:"
+msgstr "Puerto:"
+
+#: ../xlight.html:247
+msgid "Path:"
+msgstr "Ruta:"
+
+#: ../xlight.html:254
+msgid "Automatic reconnect"
+msgstr "Reconexión automática"
+
+#: ../xlight.html:257
+msgid "Reconnect delay (ms):"
+msgstr "Retraso en la reconexión (ms):"
+
+#: ../xlight.html:263
+msgid "Logging:"
+msgstr "Registrando:"
+
+#: ../xlight.html:275
+msgid "Disconnect"
+msgstr "Desconectar"
+
+#: ../xlight.html:294
+msgid "Connect"
+msgstr "Conectar"
+
+#: ../xlight.html:304
+msgid "Password:"
+msgstr "Contraseña:"
+
+#: ../xlight.html:318
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: ../xlight.html:334
+msgid "Canvas not supported."
+msgstr "Canvas no soportado."

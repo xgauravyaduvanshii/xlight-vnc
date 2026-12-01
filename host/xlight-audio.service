@@ -1,0 +1,33 @@
+# xLight VNC — audio server (WebRTC peer + signalling, :5712).
+#
+# REFERENCE UNIT ONLY. The test stack starts the audio processes by hand
+# (see host/README.md), not via systemd user units. If you do use it:
+#   systemctl --user enable --now xlight-audio.service
+#
+# It runs audio-server.py from the venv under the user's home (%h).
+# The WS fallback proxy (audio-proxy.sh, :5711) needs its own process;
+# start it by hand or add a second unit (xlight-audio-proxy.service).
+# PulseAudio/PipeWire must already be running in the user session, and
+# the null sink created (host/pulse-setup.sh) before audio starts.
+#
+# Set the VNC session token via the environment (never in this file):
+#   systemctl --user edit xlight-audio.service
+#   [Service]
+#   Environment=XLIGHT_AUDIO_TOKEN=<same VNC session token>
+
+[Unit]
+Description=xLight VNC audio server (WebRTC peer + signalling)
+After=network.target
+Wants=pulseaudio.service
+After=pulseaudio.service
+
+[Service]
+Type=simple
+ExecStart=%h/workspace/xlight-vnc/host/.venv/bin/python %h/workspace/xlight-vnc/host/audio-server.py --monitor xlight_out.monitor --port 5712
+Restart=on-failure
+RestartSec=3
+# No token in the unit file: pass XLIGHT_AUDIO_TOKEN via
+# `systemctl --user edit xlight-audio.service` (see header).
+
+[Install]
+WantedBy=default.target

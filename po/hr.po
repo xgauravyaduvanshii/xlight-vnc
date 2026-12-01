@@ -1,0 +1,338 @@
+# Croatian translations for xLight VNC package
+# Hrvatski prijevod za xLight VNC paket
+# Copyright (C) 2025 The noVNC authors
+# This file is distributed under the same license as the noVNC package.
+# Milo Ivir <mail@milotype.de>, 2025.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xLight VNC 1.0.0\n"
+"Report-Msgid-Bugs-To: https://github.com/xgauravyaduvanshii/xlight-vnc/issues\n"
+"POT-Creation-Date: 2025-02-14 10:14+0100\n"
+"PO-Revision-Date: 2025-08-25 18:24+0200\n"
+"Last-Translator: Milo Ivir <mail@mivirtype.de>\n"
+"Language-Team: \n"
+"Language: hr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: Poedit 3.7\n"
+
+#: ../app/ui.js:84
+msgid ""
+"Running without HTTPS is not recommended, crashes or other issues are likely."
+msgstr ""
+"Pokretanje bez HTTPS-a se ne preporučuje, vjerojatno će se dogoditi prekidi "
+"rada ili drugi problemi."
+
+#: ../app/ui.js:413
+msgid "Connecting..."
+msgstr "Povezivanje …"
+
+#: ../app/ui.js:420
+msgid "Disconnecting..."
+msgstr "Odspajanje …"
+
+#: ../app/ui.js:426
+msgid "Reconnecting..."
+msgstr "Ponovno povezivanje …"
+
+#: ../app/ui.js:431
+msgid "Internal error"
+msgstr "Interna greška"
+
+#: ../app/ui.js:1079
+msgid "Failed to connect to server: "
+msgstr "Povezivanje sa serverom nije uspjelo: "
+
+#: ../app/ui.js:1145
+msgid "Connected (encrypted) to "
+msgstr "Povezano (šifrirano) na "
+
+#: ../app/ui.js:1147
+msgid "Connected (unencrypted) to "
+msgstr "Povezano (nešifrirano) na "
+
+#: ../app/ui.js:1170
+msgid "Something went wrong, connection is closed"
+msgstr "Nešto nije u redu, veza je zatvorena"
+
+#: ../app/ui.js:1173
+msgid "Failed to connect to server"
+msgstr "Povezivanje sa serverom nije uspjelo"
+
+#: ../app/ui.js:1185
+msgid "Disconnected"
+msgstr "Odspojeno"
+
+#: ../app/ui.js:1200
+msgid "New connection has been rejected with reason: "
+msgstr "Nova veza je odbijena s razlogom: "
+
+#: ../app/ui.js:1203
+msgid "New connection has been rejected"
+msgstr "Nova veza je odbijena"
+
+#: ../app/ui.js:1269
+msgid "Credentials are required"
+msgstr "Podaci za prijavu su obavezni"
+
+#: ../xlight.html:106
+msgid "xLight VNC encountered an error:"
+msgstr "xLight VNC je naišao na grešku:"
+
+#: ../xlight.html:116
+msgid "Hide/Show the control bar"
+msgstr "Sakrij/Prikaži traku kontrola"
+
+#: ../xlight.html:125
+msgid "Drag"
+msgstr "Povuci"
+
+#: ../xlight.html:125
+msgid "Move/Drag viewport"
+msgstr "Pomakni/Povuci vidljivo područje"
+
+#: ../xlight.html:131
+msgid "Keyboard"
+msgstr "Tipkovnica"
+
+#: ../xlight.html:131
+msgid "Show keyboard"
+msgstr "Prikaži tipkovnicu"
+
+#: ../xlight.html:136
+msgid "Extra keys"
+msgstr "Dodatne tipke"
+
+#: ../xlight.html:136
+msgid "Show extra keys"
+msgstr "Prikaži dodatne tipke"
+
+#: ../xlight.html:141
+msgid "Ctrl"
+msgstr "Ctrl"
+
+#: ../xlight.html:141
+msgid "Toggle Ctrl"
+msgstr "Uključi/Isključi Ctrl"
+
+#: ../xlight.html:144
+msgid "Alt"
+msgstr "Alt"
+
+#: ../xlight.html:144
+msgid "Toggle Alt"
+msgstr "Uključi/Isključi Alt"
+
+#: ../xlight.html:147
+msgid "Toggle Windows"
+msgstr "Uključi/Isključi Windows"
+
+#: ../xlight.html:147
+msgid "Windows"
+msgstr "Windows"
+
+#: ../xlight.html:150
+msgid "Send Tab"
+msgstr "Pošalji tabulator"
+
+#: ../xlight.html:150
+msgid "Tab"
+msgstr "Tabulator"
+
+#: ../xlight.html:153
+msgid "Esc"
+msgstr "Esc"
+
+#: ../xlight.html:153
+msgid "Send Escape"
+msgstr "Pošalji Escape"
+
+#: ../xlight.html:156
+msgid "Ctrl+Alt+Del"
+msgstr "Ctrl + Alt + Del"
+
+#: ../xlight.html:156
+msgid "Send Ctrl-Alt-Del"
+msgstr "Pošalji Ctrl+Alt+Del"
+
+#: ../xlight.html:163
+msgid "Shutdown/Reboot"
+msgstr "Isključi/Ponovo pokreni"
+
+#: ../xlight.html:163
+msgid "Shutdown/Reboot..."
+msgstr "Isključi/Ponovo pokreni …"
+
+#: ../xlight.html:169
+msgid "Power"
+msgstr "Napajanje"
+
+#: ../xlight.html:171
+msgid "Shutdown"
+msgstr "Isključi"
+
+#: ../xlight.html:172
+msgid "Reboot"
+msgstr "Ponovo pokreni"
+
+#: ../xlight.html:173
+msgid "Reset"
+msgstr "Resetiraj"
+
+#: ../xlight.html:178 ../xlight.html:184
+msgid "Clipboard"
+msgstr "Međuspremnik"
+
+#: ../xlight.html:186
+msgid "Edit clipboard content in the textarea below."
+msgstr "Uredi sadržaj međuspremnika u donjem području teksta."
+
+#: ../xlight.html:194
+msgid "Full screen"
+msgstr "Cjeloekranski prikaz"
+
+#: ../xlight.html:199 ../xlight.html:205
+msgid "Settings"
+msgstr "Postavke"
+
+#: ../xlight.html:211
+msgid "Shared mode"
+msgstr "Dijeljeni modus"
+
+#: ../xlight.html:218
+msgid "View only"
+msgstr "Samo prikaz"
+
+#: ../xlight.html:226
+msgid "Clip to window"
+msgstr "Isijeci na veličinu prozora"
+
+#: ../xlight.html:231
+msgid "Scaling mode:"
+msgstr "Modus skaliranja:"
+
+#: ../xlight.html:233
+msgid "None"
+msgstr "Bez"
+
+#: ../xlight.html:234
+msgid "Local scaling"
+msgstr "Lokalno skaliranje"
+
+#: ../xlight.html:235
+msgid "Remote resizing"
+msgstr "Daljinsko mijenjanje veličine"
+
+#: ../xlight.html:240
+msgid "Advanced"
+msgstr "Napredno"
+
+#: ../xlight.html:243
+msgid "Quality:"
+msgstr "Kvaliteta:"
+
+#: ../xlight.html:247
+msgid "Compression level:"
+msgstr "Razina kompresije:"
+
+#: ../xlight.html:252
+msgid "Repeater ID:"
+msgstr "ID repetitora:"
+
+#: ../xlight.html:256
+msgid "WebSocket"
+msgstr "WebSocket"
+
+#: ../xlight.html:261
+msgid "Encrypt"
+msgstr "Šifriraj"
+
+#: ../xlight.html:266
+msgid "Host:"
+msgstr "Host:"
+
+#: ../xlight.html:270
+msgid "Port:"
+msgstr "Priključak:"
+
+#: ../xlight.html:274
+msgid "Path:"
+msgstr "Putanja:"
+
+#: ../xlight.html:283
+msgid "Automatic reconnect"
+msgstr "Automatsko ponovno povezivanje"
+
+#: ../xlight.html:288
+msgid "Reconnect delay (ms):"
+msgstr "Kašnjenje ponovnog povezivanja (ms):"
+
+#: ../xlight.html:295
+msgid "Show dot when no cursor"
+msgstr "Prikaži točku kada nema pokazivača"
+
+#: ../xlight.html:302
+msgid "Logging:"
+msgstr "Zapisivanje:"
+
+#: ../xlight.html:311
+msgid "Version:"
+msgstr "Verzija:"
+
+#: ../xlight.html:319
+msgid "Disconnect"
+msgstr "Odspoji"
+
+#: ../xlight.html:342
+msgid "Connect"
+msgstr "Poveži"
+
+#: ../xlight.html:351
+msgid "Server identity"
+msgstr "Identitet servera"
+
+#: ../xlight.html:354
+msgid "The server has provided the following identifying information:"
+msgstr "Server je pružio sljedeće identifikacijske podatke:"
+
+#: ../xlight.html:357
+msgid "Fingerprint:"
+msgstr "Otisak:"
+
+#: ../xlight.html:361
+msgid ""
+"Please verify that the information is correct and press \"Approve\". "
+"Otherwise press \"Reject\"."
+msgstr ""
+"Provjeri jesu li podaci točni i pritisni „Odobri“. U suprotnom pritisni "
+"„Odbaci“."
+
+#: ../xlight.html:366
+msgid "Approve"
+msgstr "Odobri"
+
+#: ../xlight.html:367
+msgid "Reject"
+msgstr "Odbij"
+
+#: ../xlight.html:375
+msgid "Credentials"
+msgstr "Podaci za prijavu"
+
+#: ../xlight.html:379
+msgid "Username:"
+msgstr "Korisničko ime:"
+
+#: ../xlight.html:383
+msgid "Password:"
+msgstr "Lozinka:"
+
+#: ../xlight.html:387
+msgid "Send credentials"
+msgstr "Pošalji podatke za prijavu"
+
+#: ../xlight.html:396
+msgid "Cancel"
+msgstr "Odustani"

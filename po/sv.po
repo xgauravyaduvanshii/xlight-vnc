@@ -1,0 +1,352 @@
+# Swedish translations for xLight VNC package
+# Svenska översättningar för paketet xLight VNC.
+# Copyright (C) 2025 The noVNC authors
+# This file is distributed under the same license as the noVNC package.
+# Samuel Mannehed <samuel@cendio.se>, 2020.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xLight VNC 1.0.0\n"
+"Report-Msgid-Bugs-To: https://github.com/xgauravyaduvanshii/xlight-vnc/issues\n"
+"POT-Creation-Date: 2025-10-31 09:17+0100\n"
+"PO-Revision-Date: 2025-10-31 10:48+0100\n"
+"Last-Translator: Alexander Zeijlon <aleze@cendio.com>\n"
+"Language-Team: none\n"
+"Language: sv\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Generator: Poedit 3.7\n"
+
+#: ../app/ui.js:84
+msgid ""
+"Running without HTTPS is not recommended, crashes or other issues are likely."
+msgstr ""
+"Det är ej rekommenderat att köra utan HTTPS, krascher och andra problem är "
+"troliga."
+
+#: ../app/ui.js:413
+msgid "Connecting..."
+msgstr "Ansluter..."
+
+#: ../app/ui.js:420
+msgid "Disconnecting..."
+msgstr "Kopplar ifrån..."
+
+#: ../app/ui.js:426
+msgid "Reconnecting..."
+msgstr "Återansluter..."
+
+#: ../app/ui.js:431
+msgid "Internal error"
+msgstr "Internt fel"
+
+#: ../app/ui.js:1084
+msgid "Failed to connect to server: "
+msgstr "Misslyckades att ansluta till servern: "
+
+#: ../app/ui.js:1151
+msgid "Connected (encrypted) to "
+msgstr "Ansluten (krypterat) till "
+
+#: ../app/ui.js:1153
+msgid "Connected (unencrypted) to "
+msgstr "Ansluten (okrypterat) till "
+
+#: ../app/ui.js:1178
+msgid "Something went wrong, connection is closed"
+msgstr "Något gick fel, anslutningen avslutades"
+
+#: ../app/ui.js:1181
+msgid "Failed to connect to server"
+msgstr "Misslyckades att ansluta till servern"
+
+#: ../app/ui.js:1193
+msgid "Disconnected"
+msgstr "Frånkopplad"
+
+#: ../app/ui.js:1210
+msgid "New connection has been rejected with reason: "
+msgstr "Ny anslutning har blivit nekad med följande skäl: "
+
+#: ../app/ui.js:1213
+msgid "New connection has been rejected"
+msgstr "Ny anslutning har blivit nekad"
+
+#: ../app/ui.js:1225
+msgid "Are you sure you want to disconnect the session?"
+msgstr "Är du säker på att du vill koppla ifrån sessionen?"
+
+#: ../app/ui.js:1297
+msgid "Credentials are required"
+msgstr "Användaruppgifter krävs"
+
+#: ../xlight.html:106
+msgid "xLight VNC encountered an error:"
+msgstr "xLight VNC stötte på ett problem:"
+
+#: ../xlight.html:116
+msgid "Hide/Show the control bar"
+msgstr "Göm/Visa kontrollbaren"
+
+#: ../xlight.html:125
+msgid "Drag"
+msgstr "Dra"
+
+#: ../xlight.html:125
+msgid "Move/Drag viewport"
+msgstr "Flytta/Dra vyn"
+
+#: ../xlight.html:131
+msgid "Keyboard"
+msgstr "Tangentbord"
+
+#: ../xlight.html:131
+msgid "Show keyboard"
+msgstr "Visa tangentbord"
+
+#: ../xlight.html:136
+msgid "Extra keys"
+msgstr "Extraknappar"
+
+#: ../xlight.html:136
+msgid "Show extra keys"
+msgstr "Visa extraknappar"
+
+#: ../xlight.html:141
+msgid "Ctrl"
+msgstr "Ctrl"
+
+#: ../xlight.html:141
+msgid "Toggle Ctrl"
+msgstr "Växla Ctrl"
+
+#: ../xlight.html:144
+msgid "Alt"
+msgstr "Alt"
+
+#: ../xlight.html:144
+msgid "Toggle Alt"
+msgstr "Växla Alt"
+
+#: ../xlight.html:147
+msgid "Toggle Windows"
+msgstr "Växla Windows"
+
+#: ../xlight.html:147
+msgid "Windows"
+msgstr "Windows"
+
+#: ../xlight.html:150
+msgid "Send Tab"
+msgstr "Skicka Tab"
+
+#: ../xlight.html:150
+msgid "Tab"
+msgstr "Tab"
+
+#: ../xlight.html:153
+msgid "Esc"
+msgstr "Esc"
+
+#: ../xlight.html:153
+msgid "Send Escape"
+msgstr "Skicka Escape"
+
+#: ../xlight.html:156
+msgid "Ctrl+Alt+Del"
+msgstr "Ctrl+Alt+Del"
+
+#: ../xlight.html:156
+msgid "Send Ctrl-Alt-Del"
+msgstr "Skicka Ctrl-Alt-Del"
+
+#: ../xlight.html:163
+msgid "Shutdown/Reboot"
+msgstr "Stäng av/Starta om"
+
+#: ../xlight.html:163
+msgid "Shutdown/Reboot..."
+msgstr "Stäng av/Starta om..."
+
+#: ../xlight.html:169
+msgid "Power"
+msgstr "Ström"
+
+#: ../xlight.html:171
+msgid "Shutdown"
+msgstr "Stäng av"
+
+#: ../xlight.html:172
+msgid "Reboot"
+msgstr "Starta om"
+
+#: ../xlight.html:173
+msgid "Reset"
+msgstr "Återställ"
+
+#: ../xlight.html:178 ../xlight.html:184
+msgid "Clipboard"
+msgstr "Urklipp"
+
+#: ../xlight.html:186
+msgid "Edit clipboard content in the textarea below."
+msgstr "Redigera urklippets innehåll i fältet nedan."
+
+#: ../xlight.html:194
+msgid "Full screen"
+msgstr "Fullskärm"
+
+#: ../xlight.html:199 ../xlight.html:205
+msgid "Settings"
+msgstr "Inställningar"
+
+#: ../xlight.html:211
+msgid "Shared mode"
+msgstr "Delat läge"
+
+#: ../xlight.html:218
+msgid "View only"
+msgstr "Endast visning"
+
+#: ../xlight.html:226
+msgid "Clip to window"
+msgstr "Begränsa till fönster"
+
+#: ../xlight.html:231
+msgid "Scaling mode:"
+msgstr "Skalningsläge:"
+
+#: ../xlight.html:233
+msgid "None"
+msgstr "Ingen"
+
+#: ../xlight.html:234
+msgid "Local scaling"
+msgstr "Lokal skalning"
+
+#: ../xlight.html:235
+msgid "Remote resizing"
+msgstr "Ändra storlek"
+
+#: ../xlight.html:240
+msgid "Advanced"
+msgstr "Avancerat"
+
+#: ../xlight.html:243
+msgid "Quality:"
+msgstr "Kvalitet:"
+
+#: ../xlight.html:247
+msgid "Compression level:"
+msgstr "Kompressionsnivå:"
+
+#: ../xlight.html:252
+msgid "Repeater ID:"
+msgstr "Repeater-ID:"
+
+#: ../xlight.html:256
+msgid "WebSocket"
+msgstr "WebSocket"
+
+#: ../xlight.html:261
+msgid "Encrypt"
+msgstr "Kryptera"
+
+#: ../xlight.html:266
+msgid "Host:"
+msgstr "Värd:"
+
+#: ../xlight.html:270
+msgid "Port:"
+msgstr "Port:"
+
+#: ../xlight.html:274
+msgid "Path:"
+msgstr "Sökväg:"
+
+#: ../xlight.html:283
+msgid "Automatic reconnect"
+msgstr "Automatisk återanslutning"
+
+#: ../xlight.html:288
+msgid "Reconnect delay (ms):"
+msgstr "Fördröjning (ms):"
+
+#: ../xlight.html:295
+msgid "Show dot when no cursor"
+msgstr "Visa prick när ingen muspekare finns"
+
+#: ../xlight.html:302
+msgid "Logging:"
+msgstr "Loggning:"
+
+#: ../xlight.html:311
+msgid "Version:"
+msgstr "Version:"
+
+#: ../xlight.html:319
+msgid "Disconnect"
+msgstr "Koppla ifrån"
+
+#: ../xlight.html:342
+msgid "Connect"
+msgstr "Anslut"
+
+#: ../xlight.html:351
+msgid "Server identity"
+msgstr "Serveridentitet"
+
+#: ../xlight.html:354
+msgid "The server has provided the following identifying information:"
+msgstr "Servern har gett följande identifierande information:"
+
+#: ../xlight.html:357
+msgid "Fingerprint:"
+msgstr "Fingeravtryck:"
+
+#: ../xlight.html:361
+msgid ""
+"Please verify that the information is correct and press \"Approve\". "
+"Otherwise press \"Reject\"."
+msgstr ""
+"Kontrollera att informationen är korrekt och tryck sedan \"Godkänn\". Tryck "
+"annars \"Avvisa\"."
+
+#: ../xlight.html:366
+msgid "Approve"
+msgstr "Godkänn"
+
+#: ../xlight.html:367
+msgid "Reject"
+msgstr "Avvisa"
+
+#: ../xlight.html:375
+msgid "Credentials"
+msgstr "Användaruppgifter"
+
+#: ../xlight.html:379
+msgid "Username:"
+msgstr "Användarnamn:"
+
+#: ../xlight.html:383
+msgid "Password:"
+msgstr "Lösenord:"
+
+#: ../xlight.html:387
+msgid "Send credentials"
+msgstr "Skicka användaruppgifter"
+
+#: ../xlight.html:396
+msgid "Cancel"
+msgstr "Avbryt"
+
+#~ msgid "Must set host"
+#~ msgstr "Du måste specifiera en värd"
+
+#~ msgid "HTTPS is required for full functionality"
+#~ msgstr "HTTPS krävs för full funktionalitet"
+
+#~ msgid "Clear"
+#~ msgstr "Rensa"

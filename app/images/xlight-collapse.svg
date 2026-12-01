@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  xLight VNC — collapse-sidebar icon (original, 2026-11-30).
+  Double chevron pointing left: hides the left control bar.
+  Amber #FFB020 strokes on transparency, to match the glass UI.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="Hide sidebar">
+  <g fill="none" stroke="#FFB020" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13.5 5 L7.5 12 L13.5 19"/>
+    <path d="M19.5 5 L13.5 12 L19.5 19"/>
+  </g>
+</svg>

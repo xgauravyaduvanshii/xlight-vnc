@@ -1,0 +1,66 @@
+{
+  "name": "xlight-vnc",
+  "version": "1.0.0",
+  "description": "xLight VNC — an HTML5 VNC client",
+  "type": "module",
+  "files": [
+    "core",
+    "vendor",
+    "AUTHORS",
+    "VERSION",
+    "docs/API.md",
+    "docs/LIBRARY.md",
+    "docs/LICENSE*"
+  ],
+  "exports": "./core/rfb.js",
+  "scripts": {
+    "lint": "eslint app core po/po2js po/xgettext-html tests utils",
+    "test": "karma start karma.conf.cjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xgauravyaduvanshii/xlight-vnc.git"
+  },
+  "author": "Gaurav Kumar Yadav (https://github.com/xgauravyaduvanshii)",
+  "contributors": [
+    "Gaurav Kumar Yadav (https://github.com/xgauravyaduvanshii)"
+  ],
+  "license": "MPL-2.0",
+  "bugs": {
+    "url": "https://github.com/xgauravyaduvanshii/xlight-vnc/issues"
+  },
+  "homepage": "https://github.com/xgauravyaduvanshii/xlight-vnc",
+  "devDependencies": {
+    "@babel/core": "latest",
+    "@babel/preset-env": "latest",
+    "babel-plugin-import-redirect": "latest",
+    "browserify": "latest",
+    "chai": "latest",
+    "commander": "latest",
+    "eslint": "latest",
+    "@eslint/js": "latest",
+    "fs-extra": "latest",
+    "globals": "latest",
+    "jsdom": "latest",
+    "karma": "latest",
+    "karma-mocha": "latest",
+    "karma-chrome-launcher": "latest",
+    "@chiragrupani/karma-chromium-edge-launcher": "latest",
+    "karma-firefox-launcher": "latest",
+    "karma-ie-launcher": "latest",
+    "karma-mocha-reporter": "latest",
+    "karma-safari-launcher": "latest",
+    "karma-script-launcher": "latest",
+    "mocha": "latest",
+    "pofile": "latest",
+    "sinon": "latest",
+    "sinon-chai": "latest"
+  },
+  "dependencies": {},
+  "keywords": [
+    "vnc",
+    "rfb",
+    "xlight-vnc",
+    "websockify"
+  ]
+}

@@ -1,0 +1,61 @@
+name: xlight-vnc
+base: core22 # the base snap is the execution environment for this snap
+version: git
+summary: Open Source VNC client using HTML5 (WebSockets, Canvas)
+description: |
+  Open Source VNC client using HTML5 (WebSockets, Canvas).
+  xLight VNC is both a VNC client JavaScript library as well as an
+  application built on top of that library. xLight VNC runs well in any
+  modern browser including mobile browsers (iOS and Android).
+
+grade: stable
+confinement: strict
+
+parts:
+    xlight-vnc:
+        source: .
+        plugin: dump
+        organize:
+            utils/novnc_proxy: /
+        stage:
+            - xlight.html
+            - app
+            - core/**/*.js
+            - vendor/**/*.js
+            - novnc_proxy
+
+    xlight-vnc-deps:
+        plugin: nil
+        stage-packages:
+            - bash
+
+    svc-script:
+        source: snap/local
+        plugin: dump
+        stage:
+            - svc_wrapper.sh
+
+    svc-script-deps:
+        plugin: nil
+        stage-packages:
+            - bash
+            - jq
+
+    websockify:
+        source: https://github.com/novnc/websockify/archive/v0.13.0.tar.gz
+        plugin: python
+        stage-packages:
+            - python3-numpy
+
+hooks:
+    configure:
+        plugs: [network, network-bind]
+
+apps:
+    xlight-vnc:
+        command: ./novnc_proxy
+        plugs: [network, network-bind]
+    xlight-vncsvc:
+        command: ./svc_wrapper.sh
+        daemon: forking
+        plugs: [network, network-bind]

@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en" class="noVNC_loading">
+<head>
+
+    <!--
+    xLight VNC example: simple example using default UI
+    Copyright (C) 2019 The noVNC authors
+    noVNC is licensed under the MPL 2.0 (see LICENSE.txt)
+    This file is licensed under the 2-Clause BSD license (see LICENSE.txt).
+
+    Connect parameters are provided in query string:
+        http://example.com/?host=HOST&port=PORT&encrypt=1
+    or the fragment:
+        http://example.com/#host=HOST&port=PORT&encrypt=1
+    -->
+    <title>xLight VNC</title>
+
+    <link rel="icon" type="image/x-icon" href="app/images/icons/xlight.ico">
+    <link rel="icon" type="image/svg+xml" href="app/images/icons/xlight-logo.svg">
+    <meta name="theme-color" content="#0F2A44">
+
+    <!-- Apple iOS Safari settings -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+    <!-- @2x -->
+    <link rel="apple-touch-icon" sizes="40x40" type="image/png" href="app/images/icons/xlight-ios-40.png">
+    <link rel="apple-touch-icon" sizes="58x58" type="image/png" href="app/images/icons/xlight-ios-58.png">
+    <link rel="apple-touch-icon" sizes="80x80" type="image/png" href="app/images/icons/xlight-ios-80.png">
+    <link rel="apple-touch-icon" sizes="120x120" type="image/png" href="app/images/icons/xlight-ios-120.png">
+    <link rel="apple-touch-icon" sizes="152x152" type="image/png" href="app/images/icons/xlight-ios-152.png">
+    <link rel="apple-touch-icon" sizes="167x167" type="image/png" href="app/images/icons/xlight-ios-167.png">
+    <!-- @3x -->
+    <link rel="apple-touch-icon" sizes="60x60" type="image/png" href="app/images/icons/xlight-ios-60.png">
+    <link rel="apple-touch-icon" sizes="87x87" type="image/png" href="app/images/icons/xlight-ios-87.png">
+    <link rel="apple-touch-icon" sizes="120x120" type="image/png" href="app/images/icons/xlight-ios-120.png">
+    <link rel="apple-touch-icon" sizes="180x180" type="image/png" href="app/images/icons/xlight-ios-180.png">
+
+    <!-- Stylesheets -->
+    <link rel="stylesheet" href="app/styles/constants.css">
+    <link rel="stylesheet" href="app/styles/base.css">
+    <link rel="stylesheet" href="app/styles/input.css">
+    <link rel="stylesheet" href="app/styles/audio.css">
+    <link rel="stylesheet" href="app/styles/xlight-glass.css">
+
+    <!-- Images that will later appear via CSS -->
+    <link rel="preload" as="image" href="app/images/info.svg">
+    <link rel="preload" as="image" href="app/images/error.svg">
+    <link rel="preload" as="image" href="app/images/warning.svg">
+
+    <script type="module" crossorigin="anonymous" src="app/error-handler.js"></script>
+
+    <script type="module">
+        import UI from "./app/ui.js";
+        import * as Log from './core/util/logging.js';
+
+        let response;
+
+        let defaults = {};
+        let mandatory = {};
+
+        // Default settings will be loaded from defaults.json. Mandatory
+        // settings will be loaded from mandatory.json, which the user
+        // cannot change.
+
+        try {
+            response = await fetch('./defaults.json');
+            if (!response.ok) {
+                throw Error("" + response.status + " " + response.statusText);
+            }
+
+            defaults = await response.json();
+        } catch (err) {
+            Log.Error("Couldn't fetch defaults.json: " + err);
+        }
+
+        try {
+            response = await fetch('./mandatory.json');
+            if (!response.ok) {
+                throw Error("" + response.status + " " + response.statusText);
+            }
+
+            mandatory = await response.json();
+        } catch (err) {
+            Log.Error("Couldn't fetch mandatory.json: " + err);
+        }
+
+        // You can also override any defaults you need here:
+        //
+        // defaults['host'] = 'vnc.example.com';
+
+        // Or force a specific setting, preventing the user from
+        // changing it:
+        //
+        // mandatory['view_only'] = true;
+
+        // See docs/EMBEDDING.md for a list of possible settings.
+
+        UI.start({ settings: { defaults: defaults,
+                               mandatory: mandatory } });
+    </script>
+</head>
+
+<body>
+
+    <div id="noVNC_fallback_error" class="noVNC_center">
+        <div>
+            <div>xLight VNC encountered an error:</div>
+            <br>
+            <div id="noVNC_fallback_errormsg"></div>
+        </div>
+    </div>
+
+    <!-- noVNC control bar -->
+    <div id="noVNC_control_bar_anchor" class="noVNC_crosscenter">
+        <div id="noVNC_control_bar">
+            <div id="noVNC_control_bar_handle" title="Hide/Show the control bar"><div></div></div>
+
+            <div class="noVNC_scroll">
+
+            <!-- xLight: the logo ITSELF is the close button —
+                 no separate close button. Clicking the logo
+                 closes the sidebar automatically (same close
+                 path as the handle / Ctrl+Shift+1), so the
+                 small open pill then appears and hover-open
+                 still works. -->
+            <img class="noVNC_logo" id="xlight_sidebar_logo"
+                 src="app/images/icons/xlight-logo.svg"
+                 alt="xLight VNC — click to close sidebar"
+                 title="Close sidebar" role="button" tabindex="0">
+
+            <hr>
+
+            <!-- Drag/Pan the viewport -->
+            <input type="image" alt="Drag" src="app/images/drag.svg"
+                id="noVNC_view_drag_button" class="noVNC_button noVNC_hidden"
+                title="Move/Drag viewport">
+
+            <!--noVNC touch device only buttons-->
+            <input type="image" alt="Keyboard" src="app/images/keyboard.svg"
+                   id="noVNC_keyboard_button" class="noVNC_button" title="Show keyboard">
+
+            <!-- Extra manual keys -->
+            <input type="image" alt="Extra keys" src="app/images/toggleextrakeys.svg"
+                id="noVNC_toggle_extra_keys_button" class="noVNC_button"
+                title="Show extra keys">
+            <div class="noVNC_crosscenter">
+            <div id="noVNC_modifiers" class="noVNC_panel">
+                <input type="image" alt="Ctrl" src="app/images/ctrl.svg"
+                    id="noVNC_toggle_ctrl_button" class="noVNC_button"
+                    title="Toggle Ctrl">
+                <input type="image" alt="Alt" src="app/images/alt.svg"
+                    id="noVNC_toggle_alt_button" class="noVNC_button"
+                    title="Toggle Alt">
+                <input type="image" alt="Windows" src="app/images/windows.svg"
+                    id="noVNC_toggle_windows_button" class="noVNC_button"
+                    title="Toggle Windows">
+                <input type="image" alt="Tab" src="app/images/tab.svg"
+                    id="noVNC_send_tab_button" class="noVNC_button"
+                    title="Send Tab">
+                <input type="image" alt="Esc" src="app/images/esc.svg"
+                    id="noVNC_send_esc_button" class="noVNC_button"
+                    title="Send Escape">
+                <input type="image" alt="Ctrl+Alt+Del" src="app/images/ctrlaltdel.svg"
+                    id="noVNC_send_ctrl_alt_del_button" class="noVNC_button"
+                    title="Send Ctrl-Alt-Del">
+            </div>
+            </div>
+
+            <!-- Shutdown/Reboot -->
+            <input type="image" alt="Shutdown/Reboot" src="app/images/power.svg"
+                id="noVNC_power_button" class="noVNC_button"
+                title="Shutdown/Reboot...">
+            <div class="noVNC_crosscenter">
+            <div id="noVNC_power" class="noVNC_panel">
+                <div class="noVNC_heading">
+                    <img alt="" src="app/images/power.svg"> Power
+                </div>
+                <input type="button" id="noVNC_shutdown_button" value="Shutdown">
+                <input type="button" id="noVNC_reboot_button" value="Reboot">
+                <input type="button" id="noVNC_reset_button" value="Reset">
+            </div>
+            </div>
+
+            <!-- Clipboard -->
+            <input type="image" alt="Clipboard" src="app/images/clipboard.svg"
+                id="noVNC_clipboard_button" class="noVNC_button"
+                title="Clipboard">
+            <div class="noVNC_crosscenter">
+            <div id="noVNC_clipboard" class="noVNC_panel">
+                <div class="noVNC_heading">
+                    <img alt="" src="app/images/clipboard.svg"> Clipboard
+                </div>
+                <p class="noVNC_subheading">
+                    Edit clipboard content in the textbox below.
+                </p>
+                <textarea id="noVNC_clipboard_text" rows=5></textarea>
+                <p class="noVNC_subheading">
+                    Text only — images/HTML need a KasmVNC server.
+                </p>
+            </div>
+            </div>
+
+            <!-- xLight audio: mute + volume (v1; xlight_lite.html not supported) -->
+            <input type="image" alt="Audio" src="app/images/audio.svg"
+                id="xlight_audio_button" class="noVNC_button"
+                title="Audio on — click to mute">
+            <input type="range" id="xlight_volume" min="0" max="100" value="80"
+                title="Audio volume">
+            <span id="xlight_audio_status">off</span>
+
+            <!-- Toggle fullscreen -->
+            <input type="image" alt="Full screen" src="app/images/fullscreen.svg"
+                id="noVNC_fullscreen_button" class="noVNC_button noVNC_hidden"
+                title="Full screen">
+
+            <!-- Settings -->
+            <input type="image" alt="Settings" src="app/images/settings.svg"
+                id="noVNC_settings_button" class="noVNC_button"
+                title="Settings">
+            <div class="noVNC_crosscenter">
+            <div id="noVNC_settings" class="noVNC_panel">
+                <div class="noVNC_heading">
+                    <img alt="" src="app/images/settings.svg"> Settings
+                </div>
+                <ul>
+                    <li>
+                        <label>
+                            <input id="noVNC_setting_shared" type="checkbox"
+                                   class="toggle">
+                            Shared mode
+                        </label>
+                    </li>
+                    <li>
+                        <label>
+                            <input id="noVNC_setting_view_only" type="checkbox"
+                                   class="toggle">
+                            View only
+                        </label>
+                    </li>
+                    <li>
+                        <label>
+                            <input id="noVNC_setting_clipboard_up" type="checkbox"
+                                   class="toggle">
+                            Clipboard up (text only)
+                        </label>
+                    </li>
+                    <li>
+                        <label>
+                            <input id="noVNC_setting_clipboard_down" type="checkbox"
+                                   class="toggle">
+                            Clipboard down (text only)
+                        </label>
+                    </li>
+                    <li>
+                        <label>
+                            <input id="noVNC_setting_clipboard_seamless" type="checkbox"
+                                   class="toggle">
+                            Clipboard seamless (Chromium only, text only)
+                        </label>
+                        <span id="noVNC_setting_clipboard_note" class="noVNC_subheading"></span>
+                    </li>
+                    <li>
+                        <label>
+                            <input id="noVNC_setting_prefer_local_cursor" type="checkbox"
+                                   class="toggle">
+                            Prefer local cursor
+                        </label>
+                    </li>
+                    <li>
+                        <label>
+                            <input id="noVNC_setting_translate_shortcuts" type="checkbox"
+                                   class="toggle">
+                            Translate keyboard shortcuts
+                        </label>
+                    </li>
+                    <li>
+                        <label>
+                            <input id="noVNC_setting_enable_ime" type="checkbox"
+                                   class="toggle">
+                            IME input mode
+                        </label>
+                    </li>
+                    <li>
+                        <label>
+                            <input id="noVNC_setting_virtual_keyboard_visible" type="checkbox"
+                                   class="toggle">
+                            Show virtual keyboard control panel
+                        </label>
+                    </li>
+                    <li>
+                        <label>
+                            <input id="noVNC_setting_toggle_control_panel" type="checkbox"
+                                   class="toggle">
+                            Toggle control panel via keystrokes (Ctrl+Shift+1 panel, Ctrl+Shift+3 pointer lock)
+                        </label>
+                    </li>
+                    <li>
+                        <input type="button" id="noVNC_setting_pointer_lock_button" value="Pointer lock">
+                        <span class="noVNC_subheading">Relative/game pointer mode requires a KasmVNC server.</span>
+                    </li>
+                    <li><hr></li>
+                    <li>
+                        <label>
+                            <input id="noVNC_setting_view_clip" type="checkbox"
+                                   class="toggle">
+                            Clip to window
+                        </label>
+                    </li>
+                    <li>
+                        <label for="noVNC_setting_resize">Scaling mode:</label>
+                        <select id="noVNC_setting_resize" name="vncResize">
+                            <option value="off">None</option>
+                            <option value="scale">Local scaling</option>
+                            <option value="remote">Remote resizing</option>
+                        </select>
+                    </li>
+                    <li><hr></li>
+                    <li>
+                        <div class="noVNC_expander">Advanced</div>
+                        <div><ul>
+                            <li>
+                                <label for="noVNC_setting_quality">Quality:</label>
+                                <input id="noVNC_setting_quality" type="range" min="0" max="9" value="6">
+                            </li>
+                            <li>
+                                <label for="noVNC_setting_compression">Compression level:</label>
+                                <input id="noVNC_setting_compression" type="range" min="0" max="9" value="2">
+                            </li>
+                            <li>
+                                <label for="noVNC_setting_video_quality">Stream quality preset:</label>
+                                <select id="noVNC_setting_video_quality" name="vncVideoQuality">
+                                    <option value="0">Static</option>
+                                    <option value="1">Low</option>
+                                    <option value="2" selected>Medium</option>
+                                    <option value="3">High</option>
+                                    <option value="4">Extreme</option>
+                                    <option value="5">Lossless</option>
+                                    <option value="10">Custom</option>
+                                </select>
+                                <span class="noVNC_subheading">Presets change standard settings only (quality, compression, frame-rate pacing, scaling). True lossless / video modes require a KasmVNC server.</span>
+                            </li>
+                            <li>
+                                <label for="noVNC_setting_framerate">Frame rate:</label>
+                                <input id="noVNC_setting_framerate" type="number" min="0" max="120" value="30">
+                                <span class="noVNC_subheading">Best-effort request pacing, not a server cap. 0 = unlimited.</span>
+                            </li>
+                            <li>
+                                <label for="noVNC_setting_anti_aliasing">Anti-aliasing:</label>
+                                <select id="noVNC_setting_anti_aliasing" name="vncAntiAliasing">
+                                    <option value="0" selected>Auto</option>
+                                    <option value="1">On</option>
+                                    <option value="2">Off</option>
+                                </select>
+                            </li>
+                            <li>
+                                <label>
+                                    <input id="noVNC_setting_enable_perf_stats" type="checkbox"
+                                           class="toggle">
+                                    Enable performance stats (local FPS / dropped frames only)
+                                </label>
+                            </li>
+                            <li>
+                                <label>
+                                    <input id="noVNC_setting_enable_threading" type="checkbox"
+                                           class="toggle">
+                                    Enable threaded decoding
+                                </label>
+                                <span id="noVNC_setting_threading_note" class="noVNC_subheading"></span>
+                            </li>
+                            <li>
+                                <div class="noVNC_expander">Stream quality (KasmVNC server)</div>
+                                <div><ul>
+                                    <li>
+                                        <span class="noVNC_subheading">These controls require a KasmVNC server and are disabled against standard VNC servers. Quality and Compression above are the live controls.</span>
+                                    </li>
+                                    <li>
+                                        <label>
+                                            <input id="noVNC_setting_enable_webrtc" type="checkbox"
+                                                   class="toggle" disabled>
+                                            Enable WebRTC UDP transit
+                                        </label>
+                                        <span class="noVNC_subheading">Requires KasmVNC server — using WebSocket transport.</span>
+                                    </li>
+                                    <li>
+                                        <label>
+                                            <input id="noVNC_setting_enable_webp" type="checkbox"
+                                                   class="toggle" disabled>
+                                            Enable WebP compression
+                                        </label>
+                                        <span class="noVNC_subheading">Requires KasmVNC server — using JPEG.</span>
+                                    </li>
+                                    <li>
+                                        <label for="noVNC_setting_dynamic_quality_min">Dynamic quality min:</label>
+                                        <input id="noVNC_setting_dynamic_quality_min" type="range" min="0" max="9" value="3" disabled>
+                                    </li>
+                                    <li>
+                                        <label for="noVNC_setting_dynamic_quality_max">Dynamic quality max:</label>
+                                        <input id="noVNC_setting_dynamic_quality_max" type="range" min="0" max="9" value="9" disabled>
+                                    </li>
+                                    <li>
+                                        <label for="noVNC_setting_treat_lossless">Treat lossless:</label>
+                                        <input id="noVNC_setting_treat_lossless" type="range" min="0" max="10" value="7" disabled>
+                                    </li>
+                                    <li>
+                                        <label for="noVNC_setting_jpeg_video_quality">Video JPEG quality:</label>
+                                        <input id="noVNC_setting_jpeg_video_quality" type="range" min="0" max="9" value="5" disabled>
+                                    </li>
+                                    <li>
+                                        <label for="noVNC_setting_webp_video_quality">Video WebP quality:</label>
+                                        <input id="noVNC_setting_webp_video_quality" type="range" min="0" max="9" value="5" disabled>
+                                    </li>
+                                    <li>
+                                        <label for="noVNC_setting_video_area">Video area (%):</label>
+                                        <input id="noVNC_setting_video_area" type="number" min="0" max="100" value="65" disabled>
+                                    </li>
+                                    <li>
+                                        <label for="noVNC_setting_video_time">Video time (s):</label>
+                                        <input id="noVNC_setting_video_time" type="number" min="0" max="100" value="5" disabled>
+                                    </li>
+                                    <li>
+                                        <label for="noVNC_setting_video_out_time">Video out time (s):</label>
+                                        <input id="noVNC_setting_video_out_time" type="number" min="0" max="100" value="3" disabled>
+                                    </li>
+                                    <li>
+                                        <label for="noVNC_setting_video_scaling">Video scaling:</label>
+                                        <select id="noVNC_setting_video_scaling" name="vncVideoScaling" disabled>
+                                            <option value="0">Nearest</option>
+                                            <option value="1">Bilinear</option>
+                                            <option value="2" selected>Progressive bilinear</option>
+                                        </select>
+                                    </li>
+                                    <li>
+                                        <label for="noVNC_setting_max_video_resolution_x">Video mode width:</label>
+                                        <input id="noVNC_setting_max_video_resolution_x" type="number" min="100" value="960" disabled>
+                                    </li>
+                                    <li>
+                                        <label for="noVNC_setting_max_video_resolution_y">Video mode height:</label>
+                                        <input id="noVNC_setting_max_video_resolution_y" type="number" min="100" value="540" disabled>
+                                    </li>
+                                    <li>
+                                        <span class="noVNC_subheading">Requires KasmVNC server.</span>
+                                    </li>
+                                </ul></div>
+                            </li>
+                            <li><hr></li>
+                            <li>
+                                <label for="noVNC_setting_repeaterID">Repeater ID:</label>
+                                <input id="noVNC_setting_repeaterID" type="text" value="">
+                            </li>
+                            <li>
+                                <div class="noVNC_expander">WebSocket</div>
+                                <div><ul>
+                                    <li>
+                                        <label>
+                                            <input id="noVNC_setting_encrypt" type="checkbox"
+                                                   class="toggle">
+                                            Encrypt
+                                        </label>
+                                    </li>
+                                    <li>
+                                        <label for="noVNC_setting_host">Host:</label>
+                                        <input id="noVNC_setting_host">
+                                    </li>
+                                    <li>
+                                        <label for="noVNC_setting_port">Port:</label>
+                                        <input id="noVNC_setting_port" type="number">
+                                    </li>
+                                    <li>
+                                        <label for="noVNC_setting_path">Path:</label>
+                                        <input id="noVNC_setting_path" type="text" value="websockify">
+                                    </li>
+                                </ul></div>
+                            </li>
+                            <li><hr></li>
+                            <li>
+                                <label>
+                                    <input id="noVNC_setting_reconnect" type="checkbox"
+                                           class="toggle">
+                                    Automatic reconnect
+                                </label>
+                            </li>
+                            <li>
+                                <label for="noVNC_setting_reconnect_delay">Reconnect delay (ms):</label>
+                                <input id="noVNC_setting_reconnect_delay" type="number">
+                            </li>
+                            <li>
+                                <label for="noVNC_setting_reconnect_retries">Reconnect retries:</label>
+                                <input id="noVNC_setting_reconnect_retries" type="number" min="0" value="5">
+                            </li>
+                            <li><hr></li>
+                            <li>
+                                <label>
+                                    <input id="noVNC_setting_show_dot" type="checkbox"
+                                           class="toggle">
+                                    Show dot when no cursor
+                                </label>
+                            </li>
+                            <li>
+                                <label>
+                                    <input id="noVNC_setting_keep_device_awake" type="checkbox"
+                                            class="toggle">
+                                    Keep client display awake while connected
+                                </label>
+                            </li>
+                            <li><hr></li>
+                            <!-- Logging selection dropdown -->
+                            <li>
+                                <label>Logging:
+                                    <select id="noVNC_setting_logging" name="vncLogging">
+                                    </select>
+                                </label>
+                            </li>
+                        </ul></div>
+                    </li>
+                    <li class="noVNC_version_separator"><hr></li>
+                    <li class="noVNC_version_wrapper">
+                        <span>Version:</span>
+                        <span class="noVNC_version"></span>
+                    </li>
+                </ul>
+            </div>
+            </div>
+
+            <!-- Connection controls -->
+            <input type="image" alt="Disconnect" src="app/images/disconnect.svg"
+                id="noVNC_disconnect_button" class="noVNC_button"
+                title="Disconnect">
+
+            </div>
+        </div>
+
+    </div> <!-- End of noVNC_control_bar -->
+
+    <div class="noVNC_hint_anchor noVNC_crosscenter">
+        <div class="noVNC_control_bar_hint">
+        </div>
+    </div>
+    <div class="noVNC_hint_anchor noVNC_right noVNC_crosscenter">
+        <div class="noVNC_control_bar_hint">
+        </div>
+    </div>
+    <div class="noVNC_hint_anchor noVNC_top noVNC_crosscenter">
+        <div class="noVNC_control_bar_hint">
+        </div>
+    </div>
+    <div class="noVNC_hint_anchor noVNC_bottom noVNC_crosscenter">
+        <div class="noVNC_control_bar_hint">
+        </div>
+    </div>
+
+    <!-- xLight: tiny glass open button for the sidebar.
+         It is a direct child of <body>, OUTSIDE the sliding control
+         bar (see the script at the end of the file). It is visible
+         ONLY while the sidebar is closed, and only for the left-edge
+         bar position; while the sidebar is open it is display:none.
+         Click, or hover ~200ms, slides the sidebar back out. -->
+    <button id="xlight_sidebar_arrow" type="button"
+        title="Open sidebar (Ctrl+Shift+1)"><span aria-hidden="true">&#187;</span></button>
+
+    <!-- Status dialog -->
+    <div id="noVNC_status"></div>
+
+    <!-- Connect button -->
+    <div class="noVNC_center">
+        <div id="noVNC_connect_dlg">
+            <img class="xlight-connect-logo" src="app/images/icons/xlight-logo.svg"
+                 alt="xLight VNC logo">
+            <p class="noVNC_logo" translate="no">xLight VNC</p>
+            <div>
+                <button id="noVNC_connect_button">
+                    <img alt="" src="app/images/connect.svg"> Connect
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Server key verification dialog -->
+    <div class="noVNC_center noVNC_connect_layer">
+    <div id="noVNC_verify_server_dlg" class="noVNC_panel"><form>
+        <div class="noVNC_heading">
+            Server identity
+        </div>
+        <div>
+            The server has provided the following identifying information:
+        </div>
+        <div id="noVNC_fingerprint_block">
+            Fingerprint:
+            <span id="noVNC_fingerprint"></span>
+        </div>
+        <div>
+            Please verify that the information is correct and press
+            "Approve". Otherwise press "Reject".
+        </div>
+        <div class="button_row">
+            <input id="noVNC_approve_server_button" type="submit" value="Approve">
+            <input id="noVNC_reject_server_button" type="button" value="Reject">
+        </div>
+    </form></div>
+    </div>
+
+    <!-- Password dialog -->
+    <div class="noVNC_center noVNC_connect_layer">
+    <div id="noVNC_credentials_dlg" class="noVNC_panel"><form>
+        <div class="noVNC_heading">
+            Credentials
+        </div>
+        <div id="noVNC_username_block">
+            <label for="noVNC_username_input">Username:</label>
+            <input id="noVNC_username_input">
+        </div>
+        <div id="noVNC_password_block">
+            <label for="noVNC_password_input">Password:</label>
+            <input id="noVNC_password_input" type="password">
+        </div>
+        <div class="button_row">
+            <input id="noVNC_credentials_button" type="submit" value="Send credentials">
+        </div>
+    </form></div>
+    </div>
+
+    <!-- Transition screens -->
+    <div id="noVNC_transition">
+        <div id="noVNC_transition_text"></div>
+        <div>
+        <input type="button" id="noVNC_cancel_reconnect_button" value="Cancel">
+        </div>
+        <div class="noVNC_spinner"></div>
+    </div>
+
+    <!-- This is where the RFB elements will attach -->
+    <div id="noVNC_container">
+        <!-- Note that Google Chrome on Android doesn't respect any of these,
+             html attributes which attempt to disable text suggestions on the
+             on-screen keyboard. Let's hope Chrome implements the ime-mode
+             style for example -->
+        <textarea id="noVNC_keyboardinput" autocapitalize="off"
+            autocomplete="off" spellcheck="false" tabindex="-1"></textarea>
+    </div>
+
+    <audio id="noVNC_bell">
+        <source src="app/sounds/bell.oga" type="audio/ogg">
+        <source src="app/sounds/bell.mp3" type="audio/mpeg">
+    </audio>
+
+    <!-- xLight remote-system audio (WebRTC / WebSocket fallback) -->
+    <audio id="xlight_audio" preload="none"></audio>
+
+    <!-- xLight sidebar open button (only JS in this redesign).
+         Round-2 fix: the open button used to live INSIDE the sliding
+         control bar as a tall strip sticking out past its right edge.
+         That was unreliable — the bar is ~110px wide (the audio
+         volume slider drives its width) and it slides with
+         `left: -100%`, so in the user's browser the bar's own box
+         leaked into view as a big dark panel instead
+         of a 22px strip. The button is now a direct child of <body>,
+         `position: fixed` on the left edge, so its size and position
+         no longer depend on the bar's slide math at all.
+         Visibility is CSS-only: the button is `display: none` unless
+         <html> has BOTH `xlight-sidebar-hidden` (bar closed) and
+         `xlight-sidebar-left` (left-edge bar position) — so it shows
+         ONLY while the sidebar is closed, and vanishes the moment
+         the sidebar opens. Closing stays possible via the stock
+         handle / Ctrl+Shift+1 as before. A MutationObserver on the
+         bar AND the anchor keeps the classes in sync, so the handle,
+         Ctrl+Shift+1, and UI toggles all keep working. Hover opens
+         the hidden bar after a 200ms delay (cancelled on mouseleave);
+         it never auto-closes on mouseleave, or Settings panels
+         would be unusable. No settings, IDs of existing controls,
+         or audio code are touched. -->
+    <script>
+    (function () {
+        var bar = document.getElementById('noVNC_control_bar');
+        var anchor = document.getElementById('noVNC_control_bar_anchor');
+        var arrow = document.getElementById('xlight_sidebar_arrow');
+        if (!bar || !arrow) return;
+        var hoverTimer = null;
+
+        function isOpen() {
+            return bar.classList.contains('noVNC_open');
+        }
+        function isLeftEdge() {
+            if (!anchor) return true;
+            return !anchor.classList.contains('noVNC_right') &&
+                !anchor.classList.contains('noVNC_top') &&
+                !anchor.classList.contains('noVNC_bottom');
+        }
+        function sync() {
+            // The button's visibility is pure CSS off these two
+            // classes: it shows only while the bar is closed AND
+            // the bar is on the left edge.
+            document.documentElement.classList.toggle(
+                'xlight-sidebar-hidden', !isOpen());
+            document.documentElement.classList.toggle(
+                'xlight-sidebar-left', isLeftEdge());
+        }
+        function openBar() {
+            bar.classList.add('noVNC_open');
+            sync();
+        }
+        function closeBar() {
+            // Mirror UI.closeControlbar() with DOM operations only
+            // (UI is an ES module, not a global here): close any
+            // open fly-out panels (and their buttons' selected
+            // state), then slide the bar shut. sync() then shows
+            // the small open pill via the html classes.
+            var panelIds = ['noVNC_settings', 'noVNC_power',
+                'noVNC_clipboard', 'noVNC_modifiers'];
+            for (var i = 0; i < panelIds.length; i++) {
+                var panel = document.getElementById(panelIds[i]);
+                if (panel) panel.classList.remove('noVNC_open');
+            }
+            var buttonIds = ['noVNC_settings_button', 'noVNC_power_button',
+                'noVNC_clipboard_button', 'noVNC_toggle_extra_keys_button'];
+            for (var j = 0; j < buttonIds.length; j++) {
+                var btn = document.getElementById(buttonIds[j]);
+                if (btn) btn.classList.remove('noVNC_selected');
+            }
+            bar.classList.remove('noVNC_open');
+            sync();
+        }
+        // xLight logo IS the close button: clicking the logo
+        // itself closes the sidebar automatically — no
+        // separate × button. Same close path as the handle /
+        // Ctrl+Shift+1.
+        var logo = document.getElementById('xlight_sidebar_logo');
+        if (logo) {
+            logo.addEventListener('click', function () {
+                if (isOpen()) closeBar();
+            });
+            logo.addEventListener('keydown', function (ev) {
+                if ((ev.key === 'Enter' || ev.key === ' ') && isOpen()) {
+                    ev.preventDefault();
+                    closeBar();
+                }
+            });
+        }
+        // The button only ever shows while the bar is closed, so
+        // click and hover only ever OPEN it. Closing is via the
+        // stock handle / Ctrl+Shift+1, or by clicking the logo.
+        arrow.addEventListener('click', function () {
+            if (!isOpen()) openBar();
+        });
+        // Hover opens the hidden bar (200ms delay, cancelled if the
+        // mouse leaves first). While open the button is display:none,
+        // so hovering can do nothing.
+        arrow.addEventListener('mouseenter', function () {
+            if (isOpen()) return;
+            if (hoverTimer !== null) return;
+            hoverTimer = window.setTimeout(function () {
+                hoverTimer = null;
+                if (!isOpen()) openBar();
+            }, 200);
+        });
+        arrow.addEventListener('mouseleave', function () {
+            if (hoverTimer !== null) {
+                window.clearTimeout(hoverTimer);
+                hoverTimer = null;
+            }
+        });
+        if ('MutationObserver' in window) {
+            var observer = new MutationObserver(sync);
+            observer.observe(bar, {
+                attributes: true, attributeFilter: ['class']
+            });
+            if (anchor) {
+                observer.observe(anchor, {
+                    attributes: true, attributeFilter: ['class']
+                });
+            }
+        }
+        // UI opens the bar after start; sync on load (and via the
+        // observer above) so the button state is correct from the
+        // start.
+        window.addEventListener('load', sync);
+        sync();
+    })();
+    </script>
+ </body>
+</html>

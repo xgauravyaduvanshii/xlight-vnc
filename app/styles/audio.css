@@ -1,0 +1,28 @@
+/* xLight VNC — audio controls (mute button, volume slider, status line) */
+
+#xlight_audio_button {
+    vertical-align: middle;
+}
+
+#xlight_volume {
+    width: 90px;
+    vertical-align: middle;
+    margin: 0 4px;
+    accent-color: #4a90d9;
+    cursor: pointer;
+}
+
+#xlight_audio_status {
+    display: inline-block;
+    vertical-align: middle;
+    font-size: 11px;
+    color: #aaa;
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#xlight_audio {
+    display: none;
+}
