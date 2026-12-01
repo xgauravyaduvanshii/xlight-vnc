@@ -41,9 +41,19 @@ below.
 ### Run it with one command — the `xlight` CLI
 
 If you have Node.js 20 or newer, this is the easiest way on any
-computer (Linux, Windows, or Mac). Install it once:
+computer (Linux, Windows, or Mac). Install it in two steps — first
+websockify, then the CLI:
 
-`npm i -g xlight-vnc`
+1. **Install websockify first** (the small helper that connects the
+   browser to the VNC server). It is quick — one command:
+   `pip install websockify`
+   (If `pip` is not found: on Windows install Python from
+   [python.org](https://www.python.org/downloads/) and tick "Add
+   python to PATH" during install; on Linux run
+   `sudo apt install python3-pip` first. Do this step before the
+   next one, otherwise `xlight` will stop and ask for it.)
+2. **Then install the CLI:**
+   `npm i -g xlight-vnc`
 
 Then just run:
 
