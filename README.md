@@ -175,6 +175,28 @@ To stop it, press Ctrl+C in the terminal.
    (`https://<your-codespace>-6080.app.github.dev/xlight.html`).
 4. Press **Connect**. The test password is `xlight12`.
 
+### No install at all — run it on Google Colab
+
+Don't have a computer to install it on? Run the whole desktop inside
+Google Colab — free, nothing to install on your own machine:
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/xgauravyaduvanshii/xlight-vnc/blob/main/xlight-vnc-colab.ipynb)
+
+1. Press the **Open in Colab** button above. (Or download
+   [`xlight-vnc-colab.ipynb`](xlight-vnc-colab.ipynb) from this repo
+   and upload it at <https://colab.research.google.com>.)
+2. Run the cells **top to bottom, one at a time**. Each cell has
+   instructions above it telling you what it does and what to type:
+   install xLight, install websockify, log in to tunl once, then
+   start the desktop (menu option 5 — without password + tunl).
+3. At the end you get a public link like `https://....tunl.cloud`.
+   Open it in your browser and press **Connect** — the desktop
+   appears.
+
+Notes: when the Colab runtime stops, the desktop and the tunnel stop
+too — just run the cells again. Never share your tunl token with
+anyone, and don't save it inside the notebook.
+
 ### Share your screen with tunl
 
 Want someone far away to see your screen without them installing
